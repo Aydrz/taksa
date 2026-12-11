@@ -5,28 +5,42 @@ import {
   Pulse,
   SquaresFour,
 } from '@phosphor-icons/react';
+import { useAppUpdater } from '../../hooks/useAppUpdater';
 import { useTaksa, type ActiveTab } from '../../hooks/useTaksaStore';
 
 const MORE_SUB_TABS: ActiveTab[] = ['more', 'wallets', 'recurring', 'goals', 'debts', 'settings'];
 
 export function FloatingBottomDock() {
   const { activeTab, setActiveTab, openQuickAdd } = useTaksa();
+  const { updateAvailable } = useAppUpdater();
 
   const isMoreActive = MORE_SUB_TABS.includes(activeTab);
 
-  const navBtn = (tab: ActiveTab, label: string, active: boolean, icon: React.ReactNode) => (
+  const navBtn = (
+    tab: ActiveTab,
+    label: string,
+    active: boolean,
+    icon: React.ReactNode,
+    hasIndicator = false,
+  ) => (
     <button
       type="button"
       onClick={() => setActiveTab(tab)}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`w-12 h-12 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 ease-[var(--ease-taksa)] active:scale-95 ${
+      className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 ease-[var(--ease-taksa)] active:scale-95 ${
         active
           ? 'bg-ink text-bg shadow-[0_4px_12px_rgba(255,255,255,0.16)]'
           : 'bg-[var(--taksa-dock-well)] text-muted hover:text-ink'
       }`}
     >
       {icon}
+      {hasIndicator ? (
+        <span
+          aria-hidden="true"
+          className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#8538FD]"
+        />
+      ) : null}
     </button>
   );
 
@@ -70,9 +84,10 @@ export function FloatingBottomDock() {
           )}
           {navBtn(
             'more',
-            'Lainnya',
+            updateAvailable ? 'Lainnya, pembaruan tersedia' : 'Lainnya',
             isMoreActive,
             <SquaresFour size={20} weight={isMoreActive ? 'fill' : 'regular'} aria-hidden="true" />,
+            updateAvailable,
           )}
         </div>
       </nav>

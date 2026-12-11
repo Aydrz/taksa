@@ -6,10 +6,12 @@ import {
   PiggyBank,
   Repeat,
 } from '@phosphor-icons/react';
+import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useTaksa, type ActiveTab } from '../hooks/useTaksaStore';
 
 export function MorePage() {
   const { setActiveTab, wallets, books, recurringRules, goals, debts, settings } = useTaksa();
+  const { updateAvailable, latestRelease, installed } = useAppUpdater();
 
   const items: Array<{
     tab: ActiveTab;
@@ -44,9 +46,14 @@ export function MorePage() {
     {
       tab: 'settings',
       title: 'Pengaturan, Ekspor & PIN',
-      subtitle: settings?.pinEnabled
-        ? 'Kunci PIN aktif · CSV, PDF & Backup JSON'
-        : 'Kategori, CSV, PDF, Backup JSON & PIN',
+      subtitle:
+        updateAvailable && latestRelease
+          ? `Tersedia pembaruan v${latestRelease.version} · Backup & PIN`
+          : `${installed ? `v${installed.version} · ` : ''}${
+              settings?.pinEnabled
+                ? 'Kunci PIN aktif · CSV & Backup JSON'
+                : 'Kategori, CSV, Backup JSON & PIN'
+            }`,
       icon: <GearSix size={20} weight="duotone" aria-hidden="true" />,
     },
   ];

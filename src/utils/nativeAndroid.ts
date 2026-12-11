@@ -1,11 +1,103 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
+export interface ApkDownloadProgress {
+  percent: number;
+  receivedBytes: number;
+  totalBytes: number;
+}
+
+export interface NativeApkUpdateOutcome {
+  status: 'installer_opened' | 'permission_required';
+  sha256?: string;
+  bytes?: number;
+}
+
+interface TaksaUpdaterPluginContract {
+  canRequestPackageInstalls(): Promise<{ granted: boolean }>;
+  openInstallPermissionSettings(): Promise<{ opened: boolean; granted: boolean }>;
+  hasCachedApk(options: { version: string }): Promise<{ ready: boolean }>;
+  installCachedApk(options: { version: string }): Promise<NativeApkUpdateOutcome>;
+  downloadAndInstallApk(options: {
+    url: string;
+    version: string;
+    sha256?: string;
+  }): Promise<NativeApkUpdateOutcome>;
+  addListener(
+    eventName: 'downloadProgress',
+    listenerFunc: (progress: ApkDownloadProgress) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const TaksaUpdater = registerPlugin<TaksaUpdaterPluginContract>('TaksaUpdater');
+
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function canInstallApkUpdates(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await TaksaUpdater.canRequestPackageInstalls();
+    return Boolean(res.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function openApkInstallPermissionSettings(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await TaksaUpdater.openInstallPermissionSettings();
+    return Boolean(res.opened || res.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function hasCachedApkUpdate(version: string): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await TaksaUpdater.hasCachedApk({ version });
+    return Boolean(res.ready);
+  } catch {
+    return false;
+  }
+}
+
+export async function installCachedAndroidApk(version: string): Promise<NativeApkUpdateOutcome> {
+  if (!isNativeAndroid()) {
+    throw new Error('Pemasangan APK hanya tersedia pada aplikasi Android.');
+  }
+  return TaksaUpdater.installCachedApk({ version });
+}
+
+export async function downloadAndInstallAndroidApk(
+  options: { url: string; version: string; sha256?: string },
+  onProgress?: (progress: ApkDownloadProgress) => void,
+): Promise<NativeApkUpdateOutcome> {
+  if (!isNativeAndroid()) {
+    throw new Error('Pengunduhan APK dalam aplikasi hanya tersedia di Android.');
+  }
+  let handle: PluginListenerHandle | null = null;
+  if (onProgress) {
+    handle = await TaksaUpdater.addListener('downloadProgress', onProgress);
+  }
+  try {
+    return await TaksaUpdater.downloadAndInstallApk(options);
+  } finally {
+    if (handle) {
+      await handle.remove();
+    }
+  }
+}
+
+export function openExternalReleaseUrl(url: string): void {
+  if (typeof window === 'undefined') return;
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 /**

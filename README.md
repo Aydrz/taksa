@@ -11,6 +11,7 @@ Aplikasi pencatatan keuangan pribadi dan usaha sampingan berbasis **Progressive 
 - **Analitik & Anggaran:** Grafik kurva area arus kas (`1B`, `3B`, `6B`) dengan equalizer aktivitas, bilah progres 28 segmen, busur radial 19 bilah per kategori, batang `Sumber Dana`, cincin `Rasio Sisa`, dan Top 5 pengeluaran.
 - **Transaksi Rutin, Target Tabungan & Utang/Piutang:** Jadwal berulang harian/mingguan/bulanan (mode pengingat maupun otomatis idempoten), kantong tabungan dengan estimasi setoran bulanan, serta pencatatan utang/piutang dengan cicilan bertahap hingga `Lunas`.
 - **Ekspor, Cadangan & Kunci PIN Lokal:** Ekspor CSV (UTF-8 BOM) & Backup/Restore JSON skema v1 tervalidasi ketat (di Android terhubung langsung ke lembar Simpan/Bagikan native), tampilan cetak/PDF web, tema **Gelap**, **Terang**, dan **Sistem**, mode privasi blur 1 ketuk, serta kunci PIN 6 digit opsional (`PBKDF2-SHA256`, 100.000 iterasi, salt acak perangkat, jeda 30 detik setelah 5 kali salah).
+- **Pembaruan APK Otomatis (Opsional saat Online):** Pemeriksa pembaruan di menu **Pengaturan -> Pembaruan Aplikasi** memeriksa rilis terbaru dari GitHub Releases (`public/version.json` + GitHub Releases API), mengunduh APK bertanda tangan resmi di dalam aplikasi Android dengan verifikasi checksum `SHA-256`, lalu membuka pemasang sistem Android tanpa menghapus data lokal.
 
 ## Stack Teknologi
 
@@ -47,7 +48,7 @@ Pastikan `JAVA_HOME` (JDK 21) dan `ANDROID_HOME` (Android SDK Platform 36 & Buil
 npm run android:apk
 ```
 
-Skrip [scripts/build-apk.ps1](./scripts/build-apk.ps1) akan membuild bundle produksi web, menyinkronkan aset ke Capacitor Android, mengompilasi APK rilis Gradle, melakukan `zipalign`, serta menandatangani APK rilis di `release/`.
+Skrip [scripts/build-apk.ps1](./scripts/build-apk.ps1) akan membuild bundle produksi web, menyinkronkan aset ke Capacitor Android, mengompilasi APK rilis Gradle, melakukan `zipalign`, menandatangani APK rilis beserta `SHA256SUMS.txt` di `release/`, serta menyinkronkan metadata `public/version.json`.
 
 ## Catatan Merek & Aset
 

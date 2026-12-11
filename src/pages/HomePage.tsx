@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   ArrowDown,
+  ArrowsClockwise,
   ArrowsLeftRight,
   ArrowUp,
   Bell,
@@ -11,9 +12,11 @@ import {
   Moon,
   Plus,
   Sun,
+  X,
 } from '@phosphor-icons/react';
 import { computeMonthlySummary, filterTransactions } from '../data/balanceEngine';
 import { todayIsoLocal } from '../data/defaultSeeds';
+import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
 import { formatDayHeading, formatMoney } from '../utils/format';
@@ -49,6 +52,7 @@ export function HomePage() {
   } = useTaksa();
 
   const reminderAction = useKeyedAsyncAction();
+  const { bannerVisible, latestRelease, openUpdateSheet, dismissBanner } = useAppUpdater();
   const masked = Boolean(settings?.privacyBlur);
   const currency = activeBook?.currency ?? 'IDR';
   const isDark =
@@ -201,6 +205,42 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {bannerVisible && latestRelease ? (
+        <section
+          aria-label="Pembaruan aplikasi tersedia"
+          className="taksa-tx-card taksa-panel-enter p-3.5 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-full bg-surface-alt flex items-center justify-center text-primary shrink-0">
+              <ArrowsClockwise size={17} weight="bold" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink truncate taksa-num">
+                Taksa v{latestRelease.version} tersedia
+              </p>
+              <p className="text-xs text-muted truncate">Ketuk untuk melihat dan memasang pembaruan</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={openUpdateSheet}
+              className="min-h-[38px] px-3.5 rounded-full bg-[#8538FD] text-white text-xs font-semibold hover:opacity-90 active:scale-95 transition-[transform,opacity]"
+            >
+              Perbarui
+            </button>
+            <button
+              type="button"
+              onClick={dismissBanner}
+              aria-label="Tutup pemberitahuan pembaruan"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink transition-colors"
+            >
+              <X size={15} weight="regular" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {/* Circular Wallet Strip (Behance "People" horizontal row with luminous violet More button) */}
       <section aria-label="Daftar dompet aktif" className="flex flex-col gap-3">

@@ -1,6 +1,8 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Archive,
+  ArrowsClockwise,
+  CheckCircle,
   DownloadSimple,
   FileCsv,
   Lock,
@@ -17,6 +19,7 @@ import {
   triggerFileDownload,
 } from '../data/backupService';
 import { hashPin, isValidPinFormat, verifyPin } from '../data/pinCrypto';
+import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
 import type { BackupPayloadV1, CategoryType, ThemePreference } from '../types/finance';
@@ -66,6 +69,19 @@ export function SettingsPage() {
   const saveCategoryAction = useAsyncAction();
   const savePinAction = useAsyncAction();
   const categoryRowAction = useKeyedAsyncAction();
+  const {
+    installed,
+    autoCheckEnabled,
+    setAutoCheckEnabled,
+    checking,
+    lastCheckedAt,
+    lastResult,
+    latestRelease,
+    updateAvailable,
+    checkError,
+    checkNow,
+    openUpdateSheet,
+  } = useAppUpdater();
 
   const handleExportCsv = async () => {
     await exportCsvAction.run(async () => {
@@ -364,6 +380,97 @@ export function SettingsPage() {
             </div>
           ) : null}
         </div>
+      </section>
+
+      {/* App Update Checker */}
+      <section aria-label="Pembaruan aplikasi" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ArrowsClockwise size={19} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-ink">Pembaruan Aplikasi</h2>
+              <p className="taksa-num text-xs text-muted truncate">
+                {installed
+                  ? `Versi v${installed.version} (Build ${installed.buildCode}) · ${
+                      installed.platform === 'android' ? 'Android APK' : 'Web PWA'
+                    }`
+                  : 'Memeriksa informasi versi'}
+              </p>
+            </div>
+          </div>
+          {updateAvailable && latestRelease ? (
+            <span className="taksa-num text-xs font-semibold px-2.5 py-1 rounded-full bg-[#8538FD]/16 text-primary shrink-0">
+              v{latestRelease.version} tersedia
+            </span>
+          ) : lastResult?.status === 'up-to-date' ? (
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-success/15 text-success inline-flex items-center gap-1 shrink-0">
+              <CheckCircle size={13} weight="bold" aria-hidden="true" />
+              Terbaru
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-ink">Cek pembaruan otomatis</p>
+            <p className="text-[11px] text-muted">Saat perangkat terhubung ke internet</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoCheckEnabled}
+            aria-label="Cek pembaruan otomatis"
+            onClick={() => setAutoCheckEnabled(!autoCheckEnabled)}
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              autoCheckEnabled ? 'bg-[#8538FD]' : 'bg-surface border border-[var(--taksa-border-subtle)]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                autoCheckEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <ActionButton
+            type="button"
+            variant="secondary"
+            loading={checking}
+            loadingLabel="Memeriksa rilis..."
+            onClick={() => void checkNow(true)}
+            className="min-h-[44px] px-4 text-xs"
+          >
+            <ArrowsClockwise size={15} weight="bold" aria-hidden="true" />
+            Cek Pembaruan
+          </ActionButton>
+
+          {updateAvailable && latestRelease ? (
+            <ActionButton
+              type="button"
+              onClick={openUpdateSheet}
+              className="min-h-[44px] px-4 text-xs"
+            >
+              <DownloadSimple size={15} weight="bold" aria-hidden="true" />
+              Unduh & Pasang v{latestRelease.version}
+            </ActionButton>
+          ) : null}
+        </div>
+
+        {checkError ? (
+          <p role="alert" className="text-xs text-danger bg-danger/10 rounded-xl px-3.5 py-2">
+            {checkError}
+          </p>
+        ) : lastCheckedAt ? (
+          <p className="taksa-num text-[11px] text-muted">
+            Terakhir diperiksa:{' '}
+            {new Intl.DateTimeFormat('id-ID', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(new Date(lastCheckedAt))}
+          </p>
+        ) : null}
       </section>
 
       {/* Custom Categories */}

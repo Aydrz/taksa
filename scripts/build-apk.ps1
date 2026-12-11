@@ -69,9 +69,15 @@ if ($nodeDir) {
 
 Set-Location $projectRoot
 $pkg = Get-Content (Join-Path $projectRoot "package.json") -Raw | ConvertFrom-Json
-$appVersion = if ($pkg.version) { $pkg.version } else { "1.0.0" }
+$appVersion = if ($pkg.version) { [string]$pkg.version } else { "1.0.0" }
+$verMatch = [regex]::Match($appVersion.Trim(), '^(\d+)\.(\d+)\.(\d+)')
+$versionCode = if ($verMatch.Success) {
+  [int][math]::Max(1, ([int]$verMatch.Groups[1].Value - 1) * 10000 + ([int]$verMatch.Groups[2].Value * 100) + [int]$verMatch.Groups[3].Value + 1)
+} else {
+  1
+}
 
-Write-Host "[1/5] Build production web bundle & sync Capacitor Android..."
+Write-Host "[1/5] Build production web bundle & sync Capacitor Android (v$appVersion code $versionCode)..."
 npm.cmd run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 npx.cmd cap sync android
@@ -80,7 +86,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "[2/5] Compile Android release APK with Gradle..."
 Push-Location (Join-Path $projectRoot "android")
 try {
-  & ".\gradlew.bat" assembleRelease --no-daemon
+  & ".\gradlew.bat" assembleRelease --no-daemon "-PtaksaVersionName=$appVersion" "-PtaksaVersionCode=$versionCode"
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
   Pop-Location
@@ -166,8 +172,43 @@ Write-Host "[5/5] Verify APK signature & package metadata..."
 & "$buildToolsDir\apksigner.bat" verify --print-certs $finalApk
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$sizeMB = [math]::Round((Get-Item $finalApk).Length / 1MB, 2)
-$hash = (Get-FileHash $finalApk -Algorithm SHA256).Hash
+$apkFileInfo = Get-Item $finalApk
+$sizeBytes = [int64]$apkFileInfo.Length
+$sizeMB = [math]::Round($sizeBytes / 1MB, 2)
+$hash = (Get-FileHash $finalApk -Algorithm SHA256).Hash.ToUpperInvariant()
+
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$sumsPath = Join-Path $releaseDir "SHA256SUMS.txt"
+[System.IO.File]::WriteAllText($sumsPath, "$hash  Taksa-v$appVersion.apk`n", $utf8NoBom)
+
+$versionManifestPath = Join-Path $projectRoot "public\version.json"
+$existingNotes = "Rilis Taksa v$appVersion"
+if (Test-Path $versionManifestPath) {
+  try {
+    $prevManifest = Get-Content $versionManifestPath -Raw | ConvertFrom-Json
+    if ($prevManifest.notes) { $existingNotes = [string]$prevManifest.notes }
+  } catch {
+    # Keep default notes string if existing file is unreadable.
+  }
+}
+
+$manifestObj = [ordered]@{
+  version = $appVersion
+  versionCode = $versionCode
+  tag = "v$appVersion"
+  apkName = "Taksa-v$appVersion.apk"
+  apkSizeBytes = $sizeBytes
+  apkSha256 = $hash
+  apkUrl = "https://github.com/Aydrz/taksa/releases/download/v$appVersion/Taksa-v$appVersion.apk"
+  releaseUrl = "https://github.com/Aydrz/taksa/releases/tag/v$appVersion"
+  publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+  notes = $existingNotes
+}
+$manifestJson = ($manifestObj | ConvertTo-Json -Depth 4) + "`n"
+[System.IO.File]::WriteAllText($versionManifestPath, $manifestJson, $utf8NoBom)
+
 Write-Host "APK_READY=$finalApk"
 Write-Host "APK_SIZE_MB=$sizeMB"
 Write-Host "APK_SHA256=$hash"
+Write-Host "SHA256SUMS_READY=$sumsPath"
+Write-Host "VERSION_MANIFEST_READY=$versionManifestPath"
