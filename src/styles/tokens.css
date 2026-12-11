@@ -1,0 +1,193 @@
+/*
+ * Taksa Design System Tokens (M0 - Takaran Gelap)
+ * Sumber palet teraudit WCAG AA: brand-identity/taksa/sets/A/palette.json
+ * Tipografi: Hanken Grotesk (OFL-1.1, angka tabular bawaan)
+ * Mendukung mode Terang (:root), Gelap ([data-theme="dark"]), dan Ikuti Sistem.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Identitas Merek Terkunci */
+  --bi-brand-1: #8538fd;
+  --bi-brand-2: #16151c;
+
+  /* Skala Primer (Electric Violet) */
+  --bi-primary-50: #f8f6ff;
+  --bi-primary-100: #efebff;
+  --bi-primary-200: #ded7fe;
+  --bi-primary-300: #c7b9fe;
+  --bi-primary-400: #ad92fd;
+  --bi-primary-500: #9c74fd;
+  --bi-primary-600: #8538fd;
+  --bi-primary-700: #711ede;
+  --bi-primary-800: #5d1db8;
+  --bi-primary-900: #4e1b9a;
+  --bi-primary-950: #2d1956;
+
+  /* Skala Netral Berbias Primer */
+  --bi-neutral-50: #fafafc;
+  --bi-neutral-100: #f3f3f5;
+  --bi-neutral-200: #e6e6e8;
+  --bi-neutral-300: #d4d4d6;
+  --bi-neutral-400: #a1a1a5;
+  --bi-neutral-500: #737277;
+  --bi-neutral-600: #55545a;
+  --bi-neutral-700: #414046;
+  --bi-neutral-800: #2b2a30;
+  --bi-neutral-900: #1c1b20;
+  --bi-neutral-950: #0f0f13;
+
+  /* Skala Semantik (Arus Kas & Status Anggaran) */
+  --bi-success-50: #ecfcf5;
+  --bi-success-400: #3fc6a0;
+  --bi-success-600: #0d9373;
+  --bi-success-700: #08795e;
+  --bi-warning-50: #fff6ec;
+  --bi-warning-400: #e59b37;
+  --bi-warning-700: #8f5a06;
+  --bi-danger-50: #fff5f3;
+  --bi-danger-400: #fe8477;
+  --bi-danger-700: #b4312b;
+  --bi-info-50: #f2f8ff;
+  --bi-info-400: #66b2fd;
+  --bi-info-700: #196aaf;
+
+  /* Peran Semantik Mode Terang (WCAG AA terukur) */
+  --bi-background: #fafafc;
+  --bi-surface: #ffffff;
+  --bi-surface-alt: #f0f0f2;
+  --bi-border: #d9d9de;
+  --bi-text: #1c1b20;
+  --bi-text-muted: #55545a;
+  --bi-primary: #8538fd;
+  --bi-on-primary: #ffffff;
+  --bi-accent: #16151c;
+  --bi-on-accent: #ffffff;
+  --bi-link: #8538fd;
+  --bi-focus: #8538fd;
+  --bi-success: #08795e;
+  --bi-warning: #8f5a06;
+  --bi-danger: #b4312b;
+  --bi-info: #196aaf;
+
+  /* Token Aplikasi Taksa (Mode Terang) */
+  --taksa-bg: var(--bi-background);
+  --taksa-surface: var(--bi-surface);
+  --taksa-surface-elevated: var(--bi-surface-alt);
+  --taksa-border: var(--bi-border);
+  --taksa-border-subtle: rgba(28, 27, 32, 0.08);
+  --taksa-card-bg: #ffffff;
+  --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 246, 255, 0.5) 100%);
+  --taksa-card-shadow: 0 4px 20px rgba(22, 18, 42, 0.045);
+  --taksa-well-bg: rgba(28, 27, 32, 0.055);
+  --taksa-text: var(--bi-text);
+  --taksa-text-muted: var(--bi-text-muted);
+  --taksa-title-muted: #76757d;
+  --taksa-primary: var(--bi-primary);
+  --taksa-on-primary: var(--bi-on-primary);
+  --taksa-income: var(--bi-success);
+  --taksa-expense: var(--bi-danger);
+  --taksa-budget-warn: var(--bi-warning);
+  --taksa-dock-bg: rgba(255, 255, 255, 0.90);
+  --taksa-dock-border: rgba(28, 27, 32, 0.10);
+  --taksa-dock-well: rgba(28, 27, 32, 0.055);
+  --taksa-dock-shadow: 0 14px 34px rgba(24, 20, 44, 0.12);
+  --taksa-tick-inactive: #e4e3ec;
+
+  /* Tipografi */
+  --font-display: "Hanken Grotesk Variable", "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-text: "Hanken Grotesk Variable", "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display-weight: 300;
+  --font-text-weight: 400;
+
+  /* Radius & Ergonomi Mobile-First */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-hero: 30px;
+  --radius-pill: 9999px;
+  --tap-target-min: 48px;
+  --dock-height: 70px;
+
+  /* Kurva gerak & durasi terpadu (GPU-composited, tanpa pantulan berlebih) */
+  --ease-taksa: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-taksa-snap: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-sheet: 290ms;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Peran Semantik Mode Gelap (WCAG AA terukur) */
+  --bi-background: #000000;
+  --bi-surface: #0e0e11;
+  --bi-surface-alt: #18181d;
+  --bi-border: #26262d;
+  --bi-text: #f5f5f7;
+  --bi-text-muted: #9898a2;
+  --bi-primary: #9c74fd;
+  --bi-on-primary: #0e0e11;
+  --bi-accent: #908e99;
+  --bi-on-accent: #0e0e11;
+  --bi-link: #a67eff;
+  --bi-focus: #a67eff;
+  --bi-success: #39d98a;
+  --bi-warning: #e8a43e;
+  --bi-danger: #ff7066;
+  --bi-info: #66b2fd;
+
+  /* Token Aplikasi Taksa Mode Gelap */
+  --taksa-border-subtle: rgba(255, 255, 255, 0.075);
+  --taksa-card-bg: #0d0d10;
+  --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.008) 45%, rgba(255, 255, 255, 0.014) 100%);
+  --taksa-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --taksa-well-bg: rgba(255, 255, 255, 0.06);
+  --taksa-title-muted: #6c6c78;
+  --taksa-dock-bg: rgba(18, 18, 22, 0.88);
+  --taksa-dock-border: rgba(255, 255, 255, 0.10);
+  --taksa-dock-well: rgba(255, 255, 255, 0.065);
+  --taksa-dock-shadow: 0 20px 44px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --taksa-tick-inactive: #25252b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bi-background: #000000;
+    --bi-surface: #0e0e11;
+    --bi-surface-alt: #18181d;
+    --bi-border: #26262d;
+    --bi-text: #f5f5f7;
+    --bi-text-muted: #9898a2;
+    --bi-primary: #9c74fd;
+    --bi-on-primary: #0e0e11;
+    --bi-accent: #908e99;
+    --bi-on-accent: #0e0e11;
+    --bi-link: #a67eff;
+    --bi-focus: #a67eff;
+    --bi-success: #39d98a;
+    --bi-warning: #e8a43e;
+    --bi-danger: #ff7066;
+    --bi-info: #66b2fd;
+
+    --taksa-border-subtle: rgba(255, 255, 255, 0.075);
+    --taksa-card-bg: #0d0d10;
+    --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.008) 45%, rgba(255, 255, 255, 0.014) 100%);
+    --taksa-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.45);
+    --taksa-well-bg: rgba(255, 255, 255, 0.06);
+    --taksa-title-muted: #6c6c78;
+    --taksa-dock-bg: rgba(18, 18, 22, 0.88);
+    --taksa-dock-border: rgba(255, 255, 255, 0.10);
+    --taksa-dock-well: rgba(255, 255, 255, 0.065);
+    --taksa-dock-shadow: 0 20px 44px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --taksa-tick-inactive: #25252b;
+  }
+}
+
+.taksa-num {
+  font-variant-numeric: tabular-nums;
+}

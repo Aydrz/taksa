@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.vite/
+.env
+.env.*
+*.local
+*.log
+*.db
+*.sqlite
+*.sqlite3
+coverage/
+brand-identity/
+.antislop-pixel/
+.taste-skill/
+desktop.ini
+.DS_Store
+Thumbs.db

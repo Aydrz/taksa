@@ -1,0 +1,625 @@
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  Archive,
+  DownloadSimple,
+  FileCsv,
+  Lock,
+  Palette,
+  Plus,
+  Printer,
+  ShieldCheck,
+  Tag,
+  UploadSimple,
+} from '@phosphor-icons/react';
+import {
+  buildTransactionsCsv,
+  parseBackupJson,
+  triggerFileDownload,
+} from '../data/backupService';
+import { hashPin, isValidPinFormat, verifyPin } from '../data/pinCrypto';
+import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
+import { useTaksa } from '../hooks/useTaksaStore';
+import type { BackupPayloadV1, CategoryType, ThemePreference } from '../types/finance';
+import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
+import { BottomSheet } from '../components/ui/BottomSheet';
+import { AVAILABLE_ICON_NAMES, CategoryIcon } from '../components/ui/CategoryIcon';
+
+const CAT_COLORS = ['#8538FD', '#3FC6A0', '#66B2FD', '#E59B37', '#FE8477', '#A1A1A5'];
+
+export function SettingsPage() {
+  const {
+    settings,
+    activeBook,
+    wallets,
+    categories,
+    transactions,
+    selectedMonth,
+    setTheme,
+    createCategory,
+    updateCategory,
+    updateSecuritySettings,
+    exportBackupPayload,
+    restoreBackupPayload,
+    notify,
+  } = useTaksa();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [restorePreview, setRestorePreview] = useState<BackupPayloadV1 | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+
+  const [catSheetOpen, setCatSheetOpen] = useState(false);
+  const [catName, setCatName] = useState('');
+  const [catType, setCatType] = useState<CategoryType>('expense');
+  const [catIcon, setCatIcon] = useState('Tag');
+  const [catColor, setCatColor] = useState('#8538FD');
+
+  const [pinSheetOpen, setPinSheetOpen] = useState(false);
+  const [pinStep, setPinStep] = useState<'set' | 'disable'>('set');
+  const [pinCurrent, setPinCurrent] = useState('');
+  const [pinNew, setPinNew] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const exportJsonAction = useAsyncAction({ minDurationMs: 180 });
+  const restoreAction = useAsyncAction();
+  const saveCategoryAction = useAsyncAction();
+  const savePinAction = useAsyncAction();
+  const categoryRowAction = useKeyedAsyncAction();
+
+  const handleExportCsv = () => {
+    const csv = buildTransactionsCsv(transactions, wallets, categories, true);
+    const slug = (activeBook?.name ?? 'taksa').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    triggerFileDownload(`taksa-${slug}-${selectedMonth}.csv`, csv, 'text/csv;charset=utf-8;');
+    notify('Berkas CSV berhasil diunduh.');
+  };
+
+  const handlePrintPdf = () => {
+    window.print();
+  };
+
+  const handleExportJson = async () => {
+    await exportJsonAction.run(async () => {
+      const payload = await exportBackupPayload();
+      const json = JSON.stringify(payload, null, 2);
+      triggerFileDownload(
+        `taksa-backup-v1-${payload.exportedAt.slice(0, 10)}.json`,
+        json,
+        'application/json;charset=utf-8;',
+      );
+      notify('Cadangan JSON penuh berhasil diunduh.');
+    });
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    setRestoreError(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseBackupJson(text);
+      setRestorePreview(parsed);
+    } catch (err) {
+      setRestoreError(err instanceof Error ? err.message : 'Berkas cadangan tidak valid.');
+    }
+  };
+
+  const confirmRestore = async () => {
+    if (!restorePreview || restoreAction.busy) return;
+    const done = await restoreAction.run(async () => {
+      await restoreBackupPayload(restorePreview);
+      return true;
+    });
+    if (done) {
+      setRestorePreview(null);
+    }
+  };
+
+  const handleSaveCategory = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim() || saveCategoryAction.busy) return;
+    const saved = await saveCategoryAction.run(async () => {
+      await createCategory({
+        name: catName,
+        type: catType,
+        icon: catIcon,
+        color: catColor,
+      });
+      return true;
+    });
+    if (saved) {
+      setCatName('');
+      setCatSheetOpen(false);
+    }
+  };
+
+  const handleSavePin = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savePinAction.busy) return;
+    setPinError(null);
+
+    if (pinStep === 'disable') {
+      if (!settings?.pinHash || !settings.pinSalt) return;
+      const disabledOk = await savePinAction.run(async () => {
+        const valid = await verifyPin(pinCurrent, settings.pinHash!, settings.pinSalt!);
+        if (!valid) {
+          setPinError('PIN saat ini tidak cocok.');
+          return false;
+        }
+        await updateSecuritySettings({ pinEnabled: false, pinHash: null, pinSalt: null });
+        notify('Kunci PIN dinonaktifkan.');
+        return true;
+      });
+      if (disabledOk) {
+        setPinSheetOpen(false);
+      }
+      return;
+    }
+
+    if (!isValidPinFormat(pinNew)) {
+      setPinError('PIN harus berupa tepat 6 digit angka.');
+      return;
+    }
+    if (pinNew !== pinConfirm) {
+      setPinError('Konfirmasi PIN tidak sama.');
+      return;
+    }
+    const enabledOk = await savePinAction.run(async () => {
+      const { hash, salt } = await hashPin(pinNew);
+      await updateSecuritySettings({
+        pinEnabled: true,
+        pinHash: hash,
+        pinSalt: salt,
+      });
+      notify('Kunci PIN 6 digit diaktifkan.');
+      return true;
+    });
+    if (enabledOk) {
+      setPinNew('');
+      setPinConfirm('');
+      setPinSheetOpen(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="taksa-title text-[34px] text-ink pt-1">
+        <span className="block">Pengaturan</span>
+        <span className="block taksa-title-muted">Data</span>
+      </h1>
+
+      {/* Theme Selector (3-state: Dark, Light, System) */}
+      <section aria-label="Tema tampilan" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-center gap-2.5">
+          <Palette size={19} weight="duotone" className="text-primary" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-ink">Tema Tampilan</h2>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              { id: 'dark', label: 'Gelap' },
+              { id: 'light', label: 'Terang' },
+              { id: 'system', label: 'Sistem' },
+            ] as Array<{ id: ThemePreference; label: string }>
+          ).map((item) => {
+            const active = settings?.theme === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => void setTheme(item.id)}
+                className={`min-h-[44px] rounded-full text-xs font-semibold border transition-[background-color,color,border-color,transform] duration-200 ease-[var(--ease-taksa)] active:scale-95 ${
+                  active
+                    ? 'taksa-cta-pill border-transparent'
+                    : 'bg-surface-alt border-[var(--taksa-border-subtle)] text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Reports & Backup JSON */}
+      <section aria-label="Ekspor laporan dan cadangan" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">Laporan & Cadangan Lokal</h2>
+          {settings?.lastBackupAt ? (
+            <span className="text-[11px] text-muted">
+              Cadangan terakhir: {settings.lastBackupAt.slice(0, 10)}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink inline-flex items-center justify-center gap-2 hover:border-[#8538FD]"
+          >
+            <FileCsv size={17} weight="duotone" aria-hidden="true" />
+            Ekspor CSV
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintPdf}
+            className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink inline-flex items-center justify-center gap-2 hover:border-[#8538FD]"
+          >
+            <Printer size={17} weight="duotone" aria-hidden="true" />
+            Cetak / PDF
+          </button>
+          <ActionButton
+            type="button"
+            loading={exportJsonAction.busy}
+            loadingLabel="Menyiapkan..."
+            onClick={() => void handleExportJson()}
+            className="min-h-[48px] px-3.5 text-xs"
+          >
+            <DownloadSimple size={17} weight="bold" aria-hidden="true" />
+            Backup JSON
+          </ActionButton>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink inline-flex items-center justify-center gap-2 hover:border-[#8538FD]"
+          >
+            <UploadSimple size={17} weight="duotone" aria-hidden="true" />
+            Pulihkan JSON
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => void handleFileChange(e)}
+            className="hidden"
+            aria-label="Pilih berkas cadangan JSON"
+          />
+        </div>
+
+        {restoreError ? (
+          <p role="alert" className="text-xs text-danger bg-danger/10 rounded-xl px-3.5 py-2.5">
+            {restoreError}
+          </p>
+        ) : null}
+      </section>
+
+      {/* PIN Security */}
+      <section aria-label="Keamanan PIN lokal" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <Lock size={19} weight="duotone" className="text-primary" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Kunci PIN 6 Digit</h2>
+              <p className="text-xs text-muted">
+                Hash PBKDF2-SHA256 lokal dengan salt acak perangkat.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+              settings?.pinEnabled ? 'bg-success/15 text-success' : 'bg-surface-alt text-muted'
+            }`}
+          >
+            {settings?.pinEnabled ? 'Aktif' : 'Nonaktif'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setPinError(null);
+              setPinCurrent('');
+              setPinNew('');
+              setPinConfirm('');
+              setPinStep(settings?.pinEnabled ? 'disable' : 'set');
+              setPinSheetOpen(true);
+            }}
+            className="min-h-[44px] px-4 rounded-full bg-surface-alt text-xs font-semibold text-ink hover:bg-[#8538FD] hover:text-white transition-colors inline-flex items-center gap-1.5"
+          >
+            <ShieldCheck size={16} weight="duotone" aria-hidden="true" />
+            {settings?.pinEnabled ? 'Nonaktifkan PIN' : 'Aktifkan PIN 6 Digit'}
+          </button>
+
+          {settings?.pinEnabled ? (
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <label htmlFor="autolock-min">Kunci otomatis:</label>
+              <select
+                id="autolock-min"
+                value={settings.autoLockMinutes}
+                onChange={(e) =>
+                  void updateSecuritySettings({ autoLockMinutes: Number(e.target.value) })
+                }
+                className="min-h-[40px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-2.5 text-ink"
+              >
+                <option value={1}>1 menit</option>
+                <option value={5}>5 menit</option>
+                <option value={15}>15 menit</option>
+                <option value={0}>Hanya saat dibuka ulang</option>
+              </select>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Custom Categories */}
+      <section aria-label="Kategori kustom" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+            <Tag size={17} weight="duotone" className="text-primary" aria-hidden="true" />
+            Kategori Buku {activeBook?.name}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setCatSheetOpen(true)}
+            className="min-h-[44px] px-3.5 rounded-full bg-surface-alt text-xs font-semibold text-ink inline-flex items-center gap-1.5"
+          >
+            <Plus size={15} weight="bold" aria-hidden="true" />
+            Kategori
+          </button>
+        </div>
+
+        <div className="taksa-card divide-y divide-[var(--taksa-border-subtle)]">
+          {categories.map((cat) => (
+            <div key={cat.id} className="p-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-full bg-surface-alt flex items-center justify-center shrink-0">
+                  <CategoryIcon name={cat.icon} size={16} color={cat.color} />
+                </span>
+                <div className="min-w-0">
+                  <p className={`text-sm font-semibold truncate ${cat.isArchived ? 'text-muted line-through' : 'text-ink'}`}>
+                    {cat.name}
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    {cat.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={categoryRowAction.isBusy(cat.id)}
+                aria-busy={categoryRowAction.isBusy(cat.id) || undefined}
+                onClick={() =>
+                  void categoryRowAction.run(cat.id, () => updateCategory(cat.id, { isArchived: !cat.isArchived }))
+                }
+                aria-label={cat.isArchived ? `Tampilkan kategori ${cat.name}` : `Sembunyikan kategori ${cat.name}`}
+                className="min-h-[40px] px-3 rounded-full bg-surface-alt text-xs font-medium text-muted hover:text-ink inline-flex items-center gap-1.5 active:scale-95 disabled:opacity-60 transition-[transform,opacity,color]"
+              >
+                {categoryRowAction.isBusy(cat.id) ? (
+                  <LoadingSpinner size={13} />
+                ) : (
+                  <Archive size={14} weight="duotone" aria-hidden="true" />
+                )}
+                {categoryRowAction.isBusy(cat.id)
+                  ? 'Memproses...'
+                  : cat.isArchived
+                    ? 'Aktifkan'
+                    : 'Sembunyikan'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Restore Preview Sheet */}
+      <BottomSheet
+        open={restorePreview !== null}
+        onClose={() => setRestorePreview(null)}
+        busy={restoreAction.busy}
+        title="Konfirmasi Pulihkan Cadangan"
+        subtitle="Seluruh data aktif akan digantikan dan saldo direkonsiliasi ulang"
+      >
+        {restorePreview ? (
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-2 gap-2.5 text-xs taksa-num">
+              <div className="rounded-xl bg-surface-alt p-3">
+                <p className="text-muted">Buku Kas</p>
+                <p className="text-base font-bold text-ink mt-0.5">{restorePreview.counts.books}</p>
+              </div>
+              <div className="rounded-xl bg-surface-alt p-3">
+                <p className="text-muted">Dompet</p>
+                <p className="text-base font-bold text-ink mt-0.5">{restorePreview.counts.wallets}</p>
+              </div>
+              <div className="rounded-xl bg-surface-alt p-3">
+                <p className="text-muted">Transaksi</p>
+                <p className="text-base font-bold text-ink mt-0.5">{restorePreview.counts.transactions}</p>
+              </div>
+              <div className="rounded-xl bg-surface-alt p-3">
+                <p className="text-muted">Anggaran & Target</p>
+                <p className="text-base font-bold text-ink mt-0.5">
+                  {restorePreview.counts.budgets + restorePreview.counts.savingsGoals}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-muted">
+              Tanggal ekspor: {restorePreview.exportedAt.slice(0, 19).replace('T', ' ')}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={restoreAction.busy}
+                onClick={() => setRestorePreview(null)}
+                className="min-h-[48px] rounded-full bg-surface-alt text-sm font-semibold text-ink disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <ActionButton
+                type="button"
+                loading={restoreAction.busy}
+                loadingLabel="Memulihkan..."
+                onClick={() => void confirmRestore()}
+                className="min-h-[48px] text-sm px-3"
+              >
+                Pulihkan Sekarang
+              </ActionButton>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* New Category Sheet */}
+      <BottomSheet
+        open={catSheetOpen}
+        onClose={() => setCatSheetOpen(false)}
+        busy={saveCategoryAction.busy}
+        title="Kategori Baru"
+      >
+        <form onSubmit={(e) => void handleSaveCategory(e)} className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-surface-alt">
+            {(['expense', 'income'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setCatType(t)}
+                className={`min-h-[44px] rounded-xl text-sm font-semibold ${
+                  catType === t ? 'bg-[#8538FD] text-white' : 'text-muted'
+                }`}
+              >
+                {t === 'expense' ? 'Pengeluaran' : 'Pemasukan'}
+              </button>
+            ))}
+          </div>
+          <div>
+            <label htmlFor="c-name" className="block text-xs text-muted mb-1">
+              Nama Kategori
+            </label>
+            <input
+              id="c-name"
+              type="text"
+              required
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder="Misal: Perlengkapan Kerja"
+              className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink"
+            />
+          </div>
+          <div>
+            <span className="block text-xs text-muted mb-2">Ikon</span>
+            <div className="grid grid-cols-5 gap-2">
+              {AVAILABLE_ICON_NAMES.slice(0, 15).map((iconName) => (
+                <button
+                  key={iconName}
+                  type="button"
+                  aria-label={`Pilih ikon ${iconName}`}
+                  onClick={() => setCatIcon(iconName)}
+                  className={`min-h-[44px] rounded-xl border flex items-center justify-center ${
+                    catIcon === iconName
+                      ? 'bg-[#8538FD]/20 border-[#8538FD] text-primary'
+                      : 'bg-surface-alt border-[var(--taksa-border-subtle)] text-muted'
+                  }`}
+                >
+                  <CategoryIcon name={iconName} size={18} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <span className="block text-xs text-muted mb-2">Warna</span>
+            <div className="flex items-center gap-3">
+              {CAT_COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Pilih warna ${hex}`}
+                  onClick={() => setCatColor(hex)}
+                  className={`w-10 h-10 rounded-full ${
+                    catColor === hex ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          </div>
+          <ActionButton
+            type="submit"
+            loading={saveCategoryAction.busy}
+            loadingLabel="Menyimpan kategori..."
+            className="w-full min-h-[50px] text-sm"
+          >
+            Simpan Kategori
+          </ActionButton>
+        </form>
+      </BottomSheet>
+
+      {/* PIN Setup / Disable Sheet */}
+      <BottomSheet
+        open={pinSheetOpen}
+        onClose={() => setPinSheetOpen(false)}
+        busy={savePinAction.busy}
+        title={pinStep === 'disable' ? 'Nonaktifkan Kunci PIN' : 'Buat PIN 6 Digit'}
+      >
+        <form onSubmit={(e) => void handleSavePin(e)} className="flex flex-col gap-4">
+          {pinStep === 'disable' ? (
+            <div>
+              <label htmlFor="pin-curr" className="block text-xs text-muted mb-1">
+                Masukkan PIN Saat Ini
+              </label>
+              <input
+                id="pin-curr"
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={pinCurrent}
+                onChange={(e) => setPinCurrent(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="6 digit angka"
+                className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-base tracking-[0.25em] taksa-num text-ink"
+              />
+            </div>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="pin-new" className="block text-xs text-muted mb-1">
+                  PIN Baru (6 digit angka)
+                </label>
+                <input
+                  id="pin-new"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={pinNew}
+                  onChange={(e) => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6 digit angka"
+                  className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-base tracking-[0.25em] taksa-num text-ink"
+                />
+              </div>
+              <div>
+                <label htmlFor="pin-conf" className="block text-xs text-muted mb-1">
+                  Ulangi PIN Baru
+                </label>
+                <input
+                  id="pin-conf"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={pinConfirm}
+                  onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6 digit angka"
+                  className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-base tracking-[0.25em] taksa-num text-ink"
+                />
+              </div>
+            </>
+          )}
+
+          {pinError ? (
+            <p role="alert" className="text-xs text-danger">
+              {pinError}
+            </p>
+          ) : null}
+
+          <ActionButton
+            type="submit"
+            loading={savePinAction.busy}
+            loadingLabel={pinStep === 'disable' ? 'Menonaktifkan PIN...' : 'Mengenkripsi PIN...'}
+            className="w-full min-h-[50px] text-sm"
+          >
+            {pinStep === 'disable' ? 'Nonaktifkan PIN' : 'Aktifkan PIN'}
+          </ActionButton>
+        </form>
+      </BottomSheet>
+    </div>
+  );
+}

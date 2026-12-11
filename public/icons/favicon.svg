@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Taksa</title>
+  <defs>
+    <linearGradient id="taksa-fav-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#191627"/>
+      <stop offset="55%" stop-color="#0E0E13"/>
+      <stop offset="100%" stop-color="#17102B"/>
+    </linearGradient>
+    <linearGradient id="taksa-fav-accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#B084FF"/>
+      <stop offset="100%" stop-color="#7B28FA"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#taksa-fav-bg)"/>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="4"/>
+  <g transform="translate(27.14 24.58) scale(0.788)">
+    <path fill="#FFFFFF" d="M24 32 H136 L84 84 H24 Z"/>
+    <path fill="url(#taksa-fav-accent)" d="M172 32 H232 V84 H120 Z"/>
+    <path fill="#FFFFFF" d="M102 110 H154 V224 H102 Z"/>
+  </g>
+</svg>
