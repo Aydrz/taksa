@@ -37,6 +37,7 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
 </p>
 
 <p>
+  <a href="#product-preview">Preview</a> &middot;
   <a href="#screenshots">Screenshots</a> &middot;
   <a href="#why-taksa">Why Taksa</a> &middot;
   <a href="#core-capabilities">Capabilities</a> &middot;
@@ -51,6 +52,18 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
 > [!NOTE]
 > **Pre-release `v0.1.0` (`versionCode 100`):** This is an active pre-release build intended for on-device testing, offline IndexedDB persistence, full ledger and wallet CRUD, and OTA update verification ahead of `v1.0.0`.
 > **SHA-256 (`Taksa-v0.1.0.apk`):** `63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B`
+
+---
+
+## Product Preview
+
+<div align="center">
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/taksa-preview.mp4">
+    <img src="./docs/media/taksa-preview.gif" width="760" alt="Taksa v0.1.0 animated walkthrough showing Home balance deck, 37 wallet card identities, offline provider picker, monthly cashflow analytics, and local security tools" />
+  </a>
+  <br />
+  <sub>16-second 1080p30 UI walkthrough preview (760x428 GIF, 3.88 MB). Click to open or download the <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/taksa-preview.mp4">full 1080p MP4 (5.54 MB)</a> from <a href="https://github.com/Aydrz/taksa/releases/tag/v0.1.0">Pre-release v0.1.0</a>.</sub>
+</div>
 
 ---
 
@@ -181,7 +194,7 @@ Installed Android devices can check for newer releases directly from the **Setti
 ```text
 taksa/
 ├── android/                     Capacitor 8 native Android project & TaksaUpdaterPlugin.java
-├── docs/media/                  Adaptive dark/light header marks & mobile UI screenshots
+├── docs/media/                  Adaptive dark/light header marks, animated preview GIF & screenshots
 ├── public/
 │   ├── icons/                   6 core PWA/favicon icons (favicon.ico/.svg, apple-touch, 192/512)
 │   ├── logos/                   57 local logo assets (40 providers, 13 badges, 4 networks)
