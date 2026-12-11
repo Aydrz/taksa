@@ -20,11 +20,12 @@ describe('appUpdater', () => {
     expect(compareSemver('1.0.0-beta.2', '1.0.1')).toBe(-1);
   });
 
-  it('menghitung Android versionCode secara monoton dari semver', () => {
-    expect(computeAndroidVersionCode('1.0.0')).toBe(1);
-    expect(computeAndroidVersionCode('1.0.1')).toBe(2);
-    expect(computeAndroidVersionCode('1.1.0')).toBe(101);
-    expect(computeAndroidVersionCode('2.0.0')).toBe(10001);
+  it('menghitung Android versionCode secara monoton dari semver termasuk 0.x pre-release', () => {
+    expect(computeAndroidVersionCode('0.1.0')).toBe(100);
+    expect(computeAndroidVersionCode('0.1.1')).toBe(101);
+    expect(computeAndroidVersionCode('0.2.0')).toBe(200);
+    expect(computeAndroidVersionCode('1.0.0')).toBe(10000);
+    expect(computeAndroidVersionCode('2.0.0')).toBe(20000);
   });
 
   it('memvalidasi domain APK resmi GitHub saja', () => {
@@ -141,5 +142,54 @@ describe('appUpdater', () => {
     });
     expect(upToDate.status).toBe('up-to-date');
     expect(parseRawManifest(manifestPayload)?.apkName).toBe('Taksa-v1.0.1.apk');
+  });
+
+  it('mendeteksi rilis pre-release dari daftar GitHub Releases array', async () => {
+    const prereleaseFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('api.github.com')) {
+        return new Response(
+          JSON.stringify([
+            {
+              tag_name: 'v0.1.1',
+              prerelease: true,
+              body: 'Perbaikan tampilan Android dan CRUD penuh',
+              html_url: 'https://github.com/Aydrz/taksa/releases/tag/v0.1.1',
+              assets: [
+                {
+                  name: 'Taksa-v0.1.1.apk',
+                  size: 3_770_000,
+                  browser_download_url:
+                    'https://github.com/Aydrz/taksa/releases/download/v0.1.1/Taksa-v0.1.1.apk',
+                },
+              ],
+            },
+            {
+              tag_name: 'v0.1.0',
+              prerelease: true,
+              assets: [
+                {
+                  name: 'Taksa-v0.1.0.apk',
+                  size: 3_700_000,
+                  browser_download_url:
+                    'https://github.com/Aydrz/taksa/releases/download/v0.1.0/Taksa-v0.1.0.apk',
+                },
+              ],
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+    const result = await checkForAppUpdate({
+      installed: { version: '0.1.0', buildCode: 100, platform: 'android' },
+      fetchImpl: prereleaseFetch,
+    });
+    expect(result.status).toBe('update-available');
+    expect(result.latest?.version).toBe('0.1.1');
+    expect(result.latest?.prerelease).toBe(true);
+    expect(result.latest?.versionCode).toBe(101);
   });
 });

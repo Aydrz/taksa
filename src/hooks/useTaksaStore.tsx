@@ -93,6 +93,7 @@ interface TaksaContextValue {
   switchBook: (bookId: string) => Promise<void>;
   createBook: (name: string, currency?: string, icon?: string, initialBalance?: number) => Promise<Book>;
   updateBook: (id: string, patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>) => Promise<void>;
+  deleteBook: (id: string) => Promise<void>;
   setTheme: (theme: ThemePreference) => Promise<void>;
   togglePrivacyBlur: () => Promise<void>;
   completeOnboarding: (bookName?: string, initialWalletBalance?: number) => Promise<void>;
@@ -104,9 +105,13 @@ interface TaksaContextValue {
   updateWallet: (
     id: string,
     patch: Partial<
-      Pick<Wallet, 'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'isArchived'>
+      Pick<
+        Wallet,
+        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+      >
     >,
   ) => Promise<void>;
+  deleteWallet: (id: string) => Promise<void>;
   createCategory: (input: Omit<CreateCategoryInput, 'bookId'>) => Promise<void>;
   updateCategory: (id: string, patch: Partial<Pick<Category, 'name' | 'icon' | 'color' | 'isArchived'>>) => Promise<void>;
   upsertBudget: (input: Omit<UpsertBudgetInput, 'bookId'>) => Promise<void>;
@@ -267,9 +272,10 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
         setBookSwitcherOpen(false);
         return true;
       }
-      const openDialog = document.querySelector('dialog.taksa-sheet[open]') as HTMLDialogElement | null;
-      if (openDialog) {
-        openDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      const openDialogs = document.querySelectorAll('dialog.taksa-sheet[open]');
+      if (openDialogs.length > 0) {
+        const topDialog = openDialogs[openDialogs.length - 1] as HTMLDialogElement;
+        topDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
         return true;
       }
       if (moreSubTabs.includes(activeTab)) {
@@ -363,8 +369,18 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     async (id: string, patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>) => {
       await financeRepository.updateBook(id, patch);
       await refreshAll();
+      notify('Buku kas diperbarui.');
     },
-    [refreshAll],
+    [notify, refreshAll],
+  );
+
+  const deleteBook = useCallback(
+    async (id: string) => {
+      await financeRepository.deleteBook(id);
+      await refreshAll();
+      notify('Buku kas dihapus.');
+    },
+    [notify, refreshAll],
   );
 
   const setTheme = useCallback(async (theme: ThemePreference) => {
@@ -461,14 +477,28 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     async (
       id: string,
       patch: Partial<
-        Pick<Wallet, 'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'isArchived'>
+        Pick<
+          Wallet,
+          'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+        >
       >,
     ) => {
       if (!settings) return;
       await financeRepository.updateWallet(id, patch);
       await loadBookData(settings.activeBookId, settings);
+      notify(patch.isArchived ? 'Dompet diarsipkan.' : patch.isArchived === false ? 'Dompet diaktifkan.' : 'Dompet diperbarui.');
     },
-    [loadBookData, settings],
+    [loadBookData, notify, settings],
+  );
+
+  const deleteWallet = useCallback(
+    async (id: string) => {
+      if (!settings) return;
+      await financeRepository.deleteWallet(id);
+      await loadBookData(settings.activeBookId, settings);
+      notify('Dompet dihapus permanen.');
+    },
+    [loadBookData, notify, settings],
   );
 
   const createCategory = useCallback(
@@ -647,6 +677,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       switchBook,
       createBook,
       updateBook,
+      deleteBook,
       setTheme,
       togglePrivacyBlur,
       completeOnboarding,
@@ -655,6 +686,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       deleteTransactionWithUndo,
       createWallet,
       updateWallet,
+      deleteWallet,
       createCategory,
       updateCategory,
       upsertBudget,
@@ -703,6 +735,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       switchBook,
       createBook,
       updateBook,
+      deleteBook,
       setTheme,
       togglePrivacyBlur,
       completeOnboarding,
@@ -711,6 +744,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       deleteTransactionWithUndo,
       createWallet,
       updateWallet,
+      deleteWallet,
       createCategory,
       updateCategory,
       upsertBudget,

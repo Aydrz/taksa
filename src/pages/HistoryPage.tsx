@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { MagnifyingGlass, SlidersHorizontal, X } from '@phosphor-icons/react';
 import { filterTransactions } from '../data/balanceEngine';
 import { todayIsoLocal } from '../data/defaultSeeds';
@@ -175,9 +175,14 @@ export function HistoryPage() {
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-5">
-          {groupedByDay.map(([dateISO, group]) => (
-            <section key={dateISO} aria-label={formatDayHeading(dateISO, todayISO)} className="flex flex-col gap-2.5">
+        <div key={`${typeFilter}-${walletFilter}-${categoryFilter}-${monthFilter}`} className="flex flex-col gap-5">
+          {groupedByDay.map(([dateISO, group], groupIdx) => (
+            <section
+              key={dateISO}
+              aria-label={formatDayHeading(dateISO, todayISO)}
+              style={{ '--stagger-i': Math.min(groupIdx, 5) } as CSSProperties}
+              className="taksa-stagger flex flex-col gap-2.5"
+            >
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-xs font-medium text-muted">
                   {formatDayHeading(dateISO, todayISO)}
@@ -188,7 +193,7 @@ export function HistoryPage() {
               </div>
 
               <div className="flex flex-col gap-2.5">
-                {group.items.map((tx) => {
+                {group.items.map((tx, txIdx) => {
                   const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : null;
                   const fromW = walletMap.get(tx.walletId);
                   const toW = tx.toWalletId ? walletMap.get(tx.toWalletId) : null;
@@ -205,7 +210,8 @@ export function HistoryPage() {
                       type="button"
                       onClick={() => openQuickAdd(tx.type, tx)}
                       aria-label={`Ubah atau hapus transaksi ${title}`}
-                      className="taksa-tx-card w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[#8538FD]/35 active:scale-[0.99] transition-[transform,border-color]"
+                      style={{ '--stagger-i': Math.min(txIdx, 6) } as CSSProperties}
+                      className="taksa-tx-card taksa-stagger w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[#8538FD]/35 active:scale-[0.985] transition-[transform,border-color] duration-200 ease-[var(--ease-taksa)]"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <span className="w-11 h-11 rounded-full bg-[var(--taksa-well-bg)] flex items-center justify-center shrink-0">

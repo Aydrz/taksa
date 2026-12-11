@@ -1,8 +1,8 @@
 # PRD: Taksa (Mobile-First Offline-First Personal & Side-Business Finance PWA)
 
-- **Versi Dokumen:** 1.1
-- **Tanggal:** 11 Desember 2026
-- **Status:** Rilis v1.0 (Seluruh Milestone M0-M5 Selesai)
+- **Versi Dokumen:** 0.1
+- **Tanggal:** 12 Desember 2026
+- **Status:** Pre-release v0.1.0 (Seluruh Milestone M0-M5 + APK Android Lokal & Auto-Updater)
 - **Target Platform:** Mobile-First Progressive Web App (Android, iOS Safari, Desktop) & Android APK Lokal
 - **Model Penyimpanan:** 100% Offline-First Lokal (IndexedDB) dengan Batas Adapter Siap Sinkronisasi Cloud (v2)
 - **Target Lisensi Rilis Publik:** MIT License (Umum, Netral, Tanpa Data Pribadi Tertanam)

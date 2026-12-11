@@ -35,9 +35,10 @@ export function SegmentedProgressBar({
         return (
           <span
             key={index}
-            className="flex-1 h-full rounded-[3px] transition-[opacity,background-color] duration-300 ease-[var(--ease-taksa)]"
+            className="flex-1 h-full rounded-[3px] transition-[opacity,background-color,transform] duration-300 ease-[var(--ease-taksa)]"
             style={{
               background: active ? activeBackground : 'var(--taksa-tick-inactive)',
+              transitionDelay: active ? `${index * 12}ms` : '0ms',
               boxShadow:
                 active && level === 'safe'
                   ? '0 0 8px rgba(133, 56, 253, 0.28)'

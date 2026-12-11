@@ -44,7 +44,7 @@ export function AppUpdateSheet() {
       title={updateAvailable ? `Pembaruan Taksa v${latestRelease.version}` : `Rilis Taksa v${latestRelease.version}`}
       subtitle={
         installed
-          ? `Versi terpasang v${installed.version} ke v${latestRelease.version}`
+          ? `Versi terpasang v${installed.version} ke v${latestRelease.version}${latestRelease.prerelease ? ' (Pre-release)' : ''}`
           : latestRelease.apkName
       }
     >

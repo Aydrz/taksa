@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { CaretLeft, CaretRight, Plus, Trash } from '@phosphor-icons/react';
 import {
   computeBudgetStatuses,
@@ -24,6 +24,7 @@ import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { AnimatedMoney } from '../components/ui/AnimatedMoney';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { TaksaSelect } from '../components/ui/TaksaSelect';
 
 const EXPENSE_ORDER = new Map<string, number>(
   DEFAULT_CATEGORY_TEMPLATES.filter((t) => t.type === 'expense').map((t, idx) => [t.name, idx]),
@@ -203,7 +204,11 @@ export function BudgetPage() {
       </div>
 
       {/* Card 1: Behance Financial Overview Area Sparkline + Equalizer */}
-      <section aria-label="Tren arus kas bulanan" className="taksa-card p-5">
+      <section
+        aria-label="Tren arus kas bulanan"
+        style={{ '--stagger-i': 0 } as CSSProperties}
+        className="taksa-card taksa-stagger p-5"
+      >
         <CashflowAreaChart
           trend={trend}
           transactions={transactions}
@@ -214,7 +219,11 @@ export function BudgetPage() {
       </section>
 
       {/* Card 2: Behance Spending Overview (28 slim ticks + radial micro-tick gauges) */}
-      <section aria-label="Ringkasan pengeluaran bulan berjalan" className="taksa-card p-5 flex flex-col gap-4">
+      <section
+        aria-label="Ringkasan pengeluaran bulan berjalan"
+        style={{ '--stagger-i': 1 } as CSSProperties}
+        className="taksa-card taksa-stagger p-5 flex flex-col gap-4"
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-xs font-normal text-muted">Ringkasan Pengeluaran</p>
@@ -285,7 +294,7 @@ export function BudgetPage() {
       </section>
 
       {/* Row 3: Behance Bento Pair - Payment Sources (Hatched Violet) + Orbital Savings Ring */}
-      <div className="grid grid-cols-2 gap-3.5">
+      <div style={{ '--stagger-i': 2 } as CSSProperties} className="taksa-stagger grid grid-cols-2 gap-3.5">
         <section aria-label="Sumber dana dompet" className="taksa-card p-4 flex flex-col gap-2">
           <h2 className="text-[13px] font-medium text-ink">Sumber Dana</h2>
           {wallets.length > 0 ? (
@@ -456,19 +465,26 @@ export function BudgetPage() {
             <label htmlFor="budget-target" className="block text-xs text-muted mb-1">
               Target Anggaran
             </label>
-            <select
+            <TaksaSelect
               id="budget-target"
+              label="Target Anggaran"
+              sheetTitle="Pilih Target Anggaran"
               value={targetCategoryId}
-              onChange={(e) => setTargetCategoryId(e.target.value)}
-              className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink"
-            >
-              <option value="TOTAL">Total Buku Kas ({activeBook?.name})</option>
-              {expenseCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  Kategori: {c.name}
-                </option>
-              ))}
-            </select>
+              onChange={setTargetCategoryId}
+              options={[
+                {
+                  value: 'TOTAL',
+                  label: `Total Buku Kas (${activeBook?.name ?? 'Pribadi'})`,
+                  description: 'Batas pengeluaran keseluruhan dalam satu bulan',
+                },
+                ...expenseCategories.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  description: 'Anggaran kategori pengeluaran',
+                  icon: <CategoryIcon name={c.icon} size={16} color={c.color} />,
+                })),
+              ]}
+            />
           </div>
           <div>
             <label htmlFor="budget-limit" className="block text-xs text-muted mb-1">

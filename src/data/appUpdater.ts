@@ -3,7 +3,7 @@ import { App as CapApp } from '@capacitor/app';
 
 export const REPO_OWNER = 'Aydrz';
 export const REPO_NAME = 'taksa';
-export const RELEASES_API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+export const RELEASES_API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=10`;
 export const RAW_VERSION_MANIFEST_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/public/version.json`;
 export const RELEASES_PAGE_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
 
@@ -33,6 +33,7 @@ export interface RemoteReleaseInfo {
   version: string;
   versionCode?: number;
   tag: string;
+  prerelease?: boolean;
   apkName: string;
   apkUrl: string;
   apkSizeBytes?: number;
@@ -72,6 +73,7 @@ export interface RawVersionManifest {
   version: string;
   versionCode?: number;
   tag?: string;
+  prerelease?: boolean;
   apkName?: string;
   apkSizeBytes?: number;
   apkSha256?: string;
@@ -83,12 +85,12 @@ export interface RawVersionManifest {
 
 /**
  * Computes Android monotonic versionCode from SemVer:
- * 1.0.0 -> 1, 1.0.1 -> 2, 1.1.0 -> 101, 2.0.0 -> 10001.
+ * 0.1.0 -> 100, 0.1.1 -> 101, 0.2.0 -> 200, 1.0.0 -> 10000.
  */
 export function computeAndroidVersionCode(version: string): number {
   const parsed = parseSemver(version);
-  if (!parsed) return 1;
-  return Math.max(1, (parsed.major - 1) * 10000 + parsed.minor * 100 + parsed.patch + 1);
+  if (!parsed) return 100;
+  return Math.max(1, parsed.major * 10000 + parsed.minor * 100 + parsed.patch);
 }
 
 interface ParsedSemver {
@@ -181,7 +183,7 @@ export function parseGitHubReleasePayload(
   payload: GitHubReleasePayload,
   manifest?: RawVersionManifest | null,
 ): RemoteReleaseInfo | null {
-  if (!payload || payload.draft || payload.prerelease || !payload.tag_name) return null;
+  if (!payload || payload.draft || !payload.tag_name) return null;
   const apkAsset = selectPreferredApkAsset(payload.assets);
   if (!apkAsset || !apkAsset.browser_download_url || !apkAsset.name) return null;
 
@@ -198,6 +200,7 @@ export function parseGitHubReleasePayload(
     version,
     versionCode: manifestMatches ? manifest?.versionCode : computeAndroidVersionCode(version),
     tag: payload.tag_name,
+    prerelease: Boolean(payload.prerelease),
     apkName: apkAsset.name,
     apkUrl: apkAsset.browser_download_url,
     apkSizeBytes: typeof apkAsset.size === 'number' && apkAsset.size > 0 ? apkAsset.size : undefined,
@@ -210,6 +213,22 @@ export function parseGitHubReleasePayload(
     notes: (payload.body ?? '').trim(),
     source: 'github-release',
   };
+}
+
+export function selectLatestReleaseFromPayloads(
+  payloadOrList: GitHubReleasePayload | GitHubReleasePayload[],
+  manifest?: RawVersionManifest | null,
+): RemoteReleaseInfo | null {
+  const items = Array.isArray(payloadOrList) ? payloadOrList : [payloadOrList];
+  let best: RemoteReleaseInfo | null = null;
+  for (const item of items) {
+    const parsed = parseGitHubReleasePayload(item, manifest);
+    if (!parsed) continue;
+    if (!best || isNewerUpdate({ version: best.version, buildCode: best.versionCode ?? 0 }, parsed)) {
+      best = parsed;
+    }
+  }
+  return best;
 }
 
 export function parseRawManifest(manifest: RawVersionManifest): RemoteReleaseInfo | null {
@@ -232,6 +251,7 @@ export function parseRawManifest(manifest: RawVersionManifest): RemoteReleaseInf
     version,
     versionCode: manifest.versionCode ?? computeAndroidVersionCode(version),
     tag,
+    prerelease: manifest.prerelease ?? normalizeVersionTag(version).startsWith('0.'),
     apkName,
     apkUrl,
     apkSizeBytes:
@@ -248,7 +268,7 @@ export function parseRawManifest(manifest: RawVersionManifest): RemoteReleaseInf
 
 export async function getInstalledVersionInfo(): Promise<InstalledVersionInfo> {
   const fallbackVersion =
-    typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim() ? __APP_VERSION__.trim() : '1.0.0';
+    typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim() ? __APP_VERSION__.trim() : '0.1.0';
   const fallbackBuild = computeAndroidVersionCode(fallbackVersion);
 
   if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
@@ -303,7 +323,7 @@ export async function checkForAppUpdate(
   const checkedAt = (options?.now ?? new Date()).toISOString();
 
   const [releaseRes, manifestRes] = await Promise.allSettled([
-    fetchJsonWithTimeout<GitHubReleasePayload>(RELEASES_API_URL, fetchImpl),
+    fetchJsonWithTimeout<GitHubReleasePayload | GitHubReleasePayload[]>(RELEASES_API_URL, fetchImpl),
     fetchJsonWithTimeout<RawVersionManifest>(RAW_VERSION_MANIFEST_URL, fetchImpl),
   ]);
 
@@ -312,7 +332,7 @@ export async function checkForAppUpdate(
 
   let remoteInfo: RemoteReleaseInfo | null = null;
   if (releaseRes.status === 'fulfilled' && releaseRes.value.data) {
-    remoteInfo = parseGitHubReleasePayload(releaseRes.value.data, manifestData);
+    remoteInfo = selectLatestReleaseFromPayloads(releaseRes.value.data, manifestData);
   }
 
   if (!remoteInfo) {

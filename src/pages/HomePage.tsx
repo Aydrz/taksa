@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import {
   ArrowDown,
   ArrowsClockwise,
@@ -256,12 +256,13 @@ export function HomePage() {
         </div>
 
         <div className="flex items-start gap-3.5 overflow-x-auto taksa-no-scrollbar pb-1">
-          {wallets.map((wallet) => (
+          {wallets.map((wallet, idx) => (
             <button
               key={wallet.id}
               type="button"
               onClick={() => setActiveTab('wallets')}
-              className="shrink-0 w-[68px] flex flex-col items-center gap-1.5 text-center group"
+              style={{ '--stagger-i': Math.min(idx, 6) } as CSSProperties}
+              className="taksa-stagger shrink-0 w-[68px] flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
             >
               <WalletAvatar wallet={wallet} size="lg" />
               <span className="text-[11.5px] font-normal text-ink truncate w-full leading-tight">
@@ -354,7 +355,7 @@ export function HomePage() {
           </div>
         ) : (
           <div className="flex flex-col gap-2.5">
-            {recentTx.map((tx) => {
+            {recentTx.map((tx, idx) => {
               const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : null;
               const fromW = walletMap.get(tx.walletId);
               const toW = tx.toWalletId ? walletMap.get(tx.toWalletId) : null;
@@ -371,7 +372,8 @@ export function HomePage() {
                   key={tx.id}
                   type="button"
                   onClick={() => openQuickAdd(tx.type, tx)}
-                  className="taksa-tx-card w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[#8538FD]/35 active:scale-[0.99] transition-[transform,border-color]"
+                  style={{ '--stagger-i': Math.min(idx, 6) } as CSSProperties}
+                  className="taksa-tx-card taksa-stagger w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-[#8538FD]/35 active:scale-[0.985] transition-[transform,border-color] duration-200 ease-[var(--ease-taksa)]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="w-11 h-11 rounded-full bg-[var(--taksa-well-bg)] flex items-center justify-center shrink-0">

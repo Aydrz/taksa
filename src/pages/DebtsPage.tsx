@@ -7,6 +7,8 @@ import { formatMoney, formatNumberInput, formatShortDate, parseNumberInput } fro
 import { SegmentedProgressBar } from '../components/charts/SegmentedProgressBar';
 import { ActionButton } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
+import { TaksaSelect } from '../components/ui/TaksaSelect';
+import { WalletAvatar } from '../components/wallet/WalletAvatar';
 
 export function DebtsPage() {
   const { settings, activeBook, wallets, debts, createDebt, recordDebtPayment } = useTaksa();
@@ -335,18 +337,19 @@ export function DebtsPage() {
               <label htmlFor="p-wallet" className="block text-xs text-muted mb-1">
                 Dompet
               </label>
-              <select
+              <TaksaSelect
                 id="p-wallet"
+                label="Dompet"
+                sheetTitle="Pilih Dompet"
                 value={walletId}
-                onChange={(e) => setWalletId(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                {wallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setWalletId}
+                options={wallets.map((w) => ({
+                  value: w.id,
+                  label: w.name,
+                  description: formatMoney(w.currentBalance, currency, { masked }),
+                  icon: <WalletAvatar wallet={w} size="sm" />,
+                }))}
+              />
             </div>
           ) : null}
           <div>

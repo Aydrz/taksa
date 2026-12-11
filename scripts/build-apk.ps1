@@ -69,12 +69,13 @@ if ($nodeDir) {
 
 Set-Location $projectRoot
 $pkg = Get-Content (Join-Path $projectRoot "package.json") -Raw | ConvertFrom-Json
-$appVersion = if ($pkg.version) { [string]$pkg.version } else { "1.0.0" }
+$appVersion = if ($pkg.version) { [string]$pkg.version } else { "0.1.0" }
 $verMatch = [regex]::Match($appVersion.Trim(), '^(\d+)\.(\d+)\.(\d+)')
+$isPrerelease = $verMatch.Success -and ([int]$verMatch.Groups[1].Value -eq 0)
 $versionCode = if ($verMatch.Success) {
-  [int][math]::Max(1, ([int]$verMatch.Groups[1].Value - 1) * 10000 + ([int]$verMatch.Groups[2].Value * 100) + [int]$verMatch.Groups[3].Value + 1)
+  [int][math]::Max(1, ([int]$verMatch.Groups[1].Value * 10000) + ([int]$verMatch.Groups[2].Value * 100) + [int]$verMatch.Groups[3].Value)
 } else {
-  1
+  100
 }
 
 Write-Host "[1/5] Build production web bundle & sync Capacitor Android (v$appVersion code $versionCode)..."
@@ -196,6 +197,7 @@ $manifestObj = [ordered]@{
   version = $appVersion
   versionCode = $versionCode
   tag = "v$appVersion"
+  prerelease = $isPrerelease
   apkName = "Taksa-v$appVersion.apk"
   apkSizeBytes = $sizeBytes
   apkSha256 = $hash

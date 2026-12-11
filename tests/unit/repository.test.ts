@@ -162,4 +162,60 @@ describe('IndexedDbRepository atomic transactions, book isolation, recurring & d
     expect(p2.debt.paidAmount).toBe(400_000);
     expect((await repo.listWallets(settings.activeBookId))[0].currentBalance).toBe(600_000);
   });
+
+  it('supports full CRUD for books and wallets with balance recalculation and last-item guards', async () => {
+    const { repo } = createTestRepo();
+    const settings = await repo.ensureInitialized();
+    const book1Id = settings.activeBookId;
+
+    // Cannot delete or leave 0 active books
+    await expect(repo.deleteBook(book1Id)).rejects.toThrow('Minimal harus tersisa 1 buku kas aktif');
+
+    const book2 = await repo.createBook('Usaha Sampingan', 'USD', 'Wallet', 250);
+    const updatedBook2 = await repo.updateBook(book2.id, { name: 'Usaha Utama', currency: 'SGD' });
+    expect(updatedBook2.name).toBe('Usaha Utama');
+    expect(updatedBook2.currency).toBe('SGD');
+
+    const [cashWallet] = await repo.listWallets(book1Id);
+    const bankWallet = await repo.createWallet({
+      bookId: book1Id,
+      name: 'Bank BNI',
+      type: 'bank',
+      initialBalance: 1_000_000,
+      color: '#F15A23',
+      icon: 'Landmark',
+      provider: 'bni',
+    });
+
+    await repo.createTransaction({
+      bookId: book1Id,
+      type: 'transfer',
+      amount: 300_000,
+      walletId: bankWallet.id,
+      toWalletId: cashWallet.id,
+      date: '2026-12-12',
+      time: '09:00',
+      note: 'Tarik tunai',
+    });
+
+    expect((await repo.listWallets(book1Id)).find((w) => w.id === bankWallet.id)?.currentBalance).toBe(700_000);
+    expect((await repo.listWallets(book1Id)).find((w) => w.id === cashWallet.id)?.currentBalance).toBe(300_000);
+
+    // Updating initialBalance recomputes currentBalance from existing transactions
+    const updatedBank = await repo.updateWallet(bankWallet.id, { initialBalance: 2_000_000 });
+    expect(updatedBank.currentBalance).toBe(1_700_000);
+
+    // Deleting bankWallet cascades transfer and reconciles cashWallet back to 0
+    await repo.deleteWallet(bankWallet.id);
+    const remainingWallets = await repo.listWallets(book1Id);
+    expect(remainingWallets).toHaveLength(1);
+    expect(remainingWallets[0].currentBalance).toBe(0);
+
+    // Cannot delete last remaining wallet
+    await expect(repo.deleteWallet(cashWallet.id)).rejects.toThrow('Minimal harus tersisa 1 dompet aktif');
+
+    // Delete second book cascades cleanly
+    await repo.deleteBook(book2.id);
+    expect(await repo.listBooks()).toHaveLength(1);
+  });
 });

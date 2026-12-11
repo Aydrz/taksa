@@ -156,14 +156,67 @@ export class IndexedDbRepository implements FinanceRepository {
   ): Promise<Book> {
     const existing = await this.db.books.get(id);
     if (!existing) throw new Error('Buku kas tidak ditemukan.');
+    const trimmedName = patch.name !== undefined ? patch.name.trim() : existing.name;
+    if (!trimmedName) throw new Error('Nama buku kas wajib diisi.');
     const updated: Book = {
       ...existing,
       ...patch,
-      name: patch.name !== undefined ? patch.name.trim() || existing.name : existing.name,
+      name: trimmedName,
+      currency: patch.currency !== undefined ? patch.currency.trim() || existing.currency : existing.currency,
       updatedAt: nowIso(),
     };
     await this.db.books.put(updated);
     return updated;
+  }
+
+  async deleteBook(id: string): Promise<void> {
+    await this.db.transaction(
+      'rw',
+      [
+        this.db.books,
+        this.db.wallets,
+        this.db.categories,
+        this.db.transactions,
+        this.db.budgets,
+        this.db.recurring_rules,
+        this.db.savings_goals,
+        this.db.debts,
+        this.db.debt_payments,
+        this.db.app_settings,
+      ],
+      async () => {
+        const existing = await this.db.books.get(id);
+        if (!existing) throw new Error('Buku kas tidak ditemukan.');
+
+        const allBooks = await this.db.books.orderBy('sortOrder').toArray();
+        const remainingActive = allBooks.filter((b) => b.id !== id && !b.isArchived);
+        if (remainingActive.length === 0) {
+          throw new Error('Minimal harus tersisa 1 buku kas aktif.');
+        }
+
+        const bookDebts = await this.db.debts.where('bookId').equals(id).toArray();
+        const debtIds = bookDebts.map((d) => d.id);
+        if (debtIds.length > 0) {
+          await this.db.debt_payments.where('debtId').anyOf(debtIds).delete();
+        }
+
+        await Promise.all([
+          this.db.transactions.where('bookId').equals(id).delete(),
+          this.db.wallets.where('bookId').equals(id).delete(),
+          this.db.categories.where('bookId').equals(id).delete(),
+          this.db.budgets.where('bookId').equals(id).delete(),
+          this.db.recurring_rules.where('bookId').equals(id).delete(),
+          this.db.savings_goals.where('bookId').equals(id).delete(),
+          this.db.debts.where('bookId').equals(id).delete(),
+          this.db.books.delete(id),
+        ]);
+
+        const activeSetting = await this.db.app_settings.get('activeBookId');
+        if (activeSetting?.value === id) {
+          await this.writeSettingsRecords({ activeBookId: remainingActive[0].id });
+        }
+      },
+    );
   }
 
   async listWallets(bookId: string, includeArchived = false): Promise<Wallet[]> {
@@ -200,29 +253,128 @@ export class IndexedDbRepository implements FinanceRepository {
   async updateWallet(
     id: string,
     patch: Partial<
-      Pick<Wallet, 'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'isArchived'>
+      Pick<
+        Wallet,
+        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+      >
     >,
   ): Promise<Wallet> {
-    const existing = await this.db.wallets.get(id);
-    if (!existing) throw new Error('Dompet tidak ditemukan.');
-    const cleanLastFour =
-      patch.lastFour !== undefined
-        ? patch.lastFour.replace(/\D/g, '').slice(-4) || undefined
-        : existing.lastFour;
-    const cleanLogo =
-      patch.customLogoDataUrl !== undefined
-        ? patch.customLogoDataUrl || undefined
-        : existing.customLogoDataUrl;
-    const updated: Wallet = {
-      ...existing,
-      ...patch,
-      name: patch.name !== undefined ? patch.name.trim() || existing.name : existing.name,
-      lastFour: cleanLastFour,
-      customLogoDataUrl: cleanLogo,
-      updatedAt: nowIso(),
-    };
-    await this.db.wallets.put(updated);
+    let updated!: Wallet;
+    await this.db.transaction('rw', [this.db.wallets, this.db.transactions], async () => {
+      const existing = await this.db.wallets.get(id);
+      if (!existing) throw new Error('Dompet tidak ditemukan.');
+
+      if (patch.isArchived === true && !existing.isArchived) {
+        const bookWallets = await this.db.wallets.where('bookId').equals(existing.bookId).toArray();
+        const remainingActive = bookWallets.filter((w) => w.id !== id && !w.isArchived);
+        if (remainingActive.length === 0) {
+          throw new Error('Minimal harus tersisa 1 dompet aktif di buku kas ini.');
+        }
+      }
+
+      const trimmedName = patch.name !== undefined ? patch.name.trim() : existing.name;
+      if (!trimmedName) throw new Error('Nama dompet wajib diisi.');
+
+      const nextInitialBalance =
+        patch.initialBalance !== undefined
+          ? assertNonNegativeInt(patch.initialBalance, 'Saldo awal')
+          : existing.initialBalance;
+
+      const cleanLastFour =
+        patch.lastFour !== undefined
+          ? patch.lastFour.replace(/\D/g, '').slice(-4) || undefined
+          : existing.lastFour;
+      const cleanLogo =
+        patch.customLogoDataUrl !== undefined
+          ? patch.customLogoDataUrl || undefined
+          : existing.customLogoDataUrl;
+
+      const candidate: Wallet = {
+        ...existing,
+        ...patch,
+        name: trimmedName,
+        initialBalance: nextInitialBalance,
+        lastFour: cleanLastFour,
+        customLogoDataUrl: cleanLogo,
+        updatedAt: nowIso(),
+      };
+
+      if (patch.initialBalance !== undefined) {
+        const allBookTx = await this.db.transactions.where('bookId').equals(existing.bookId).toArray();
+        candidate.currentBalance = computeWalletBalance(candidate, allBookTx);
+      }
+
+      updated = candidate;
+      await this.db.wallets.put(updated);
+    });
     return updated;
+  }
+
+  async deleteWallet(id: string): Promise<void> {
+    await this.db.transaction(
+      'rw',
+      [
+        this.db.wallets,
+        this.db.transactions,
+        this.db.recurring_rules,
+        this.db.savings_goals,
+        this.db.debt_payments,
+      ],
+      async () => {
+        const existing = await this.db.wallets.get(id);
+        if (!existing) throw new Error('Dompet tidak ditemukan.');
+
+        const bookWallets = await this.db.wallets.where('bookId').equals(existing.bookId).toArray();
+        if (!existing.isArchived) {
+          const remainingActive = bookWallets.filter((w) => w.id !== id && !w.isArchived);
+          if (remainingActive.length === 0) {
+            throw new Error('Minimal harus tersisa 1 dompet aktif di buku kas ini.');
+          }
+        }
+
+        const allBookTx = await this.db.transactions.where('bookId').equals(existing.bookId).toArray();
+        const relatedTx = allBookTx.filter((tx) => tx.walletId === id || tx.toWalletId === id);
+        const relatedTxIdSet = new Set(relatedTx.map((tx) => tx.id));
+        const affectedOtherWalletIds: string[] = [];
+
+        for (const tx of relatedTx) {
+          if (tx.walletId && tx.walletId !== id) affectedOtherWalletIds.push(tx.walletId);
+          if (tx.toWalletId && tx.toWalletId !== id) affectedOtherWalletIds.push(tx.toWalletId);
+        }
+
+        if (relatedTx.length > 0) {
+          await this.db.transactions.bulkDelete(relatedTx.map((tx) => tx.id));
+        }
+
+        const rules = await this.db.recurring_rules.where('bookId').equals(existing.bookId).toArray();
+        const ruleIdsToDelete = rules.filter((r) => r.walletId === id).map((r) => r.id);
+        if (ruleIdsToDelete.length > 0) {
+          await this.db.recurring_rules.bulkDelete(ruleIdsToDelete);
+        }
+
+        const goals = await this.db.savings_goals.where('bookId').equals(existing.bookId).toArray();
+        for (const goal of goals) {
+          if (goal.linkedWalletId === id) {
+            await this.db.savings_goals.update(goal.id, { linkedWalletId: null, updatedAt: nowIso() });
+          }
+        }
+
+        const payments = await this.db.debt_payments.toArray();
+        for (const payment of payments) {
+          const unlinkWallet = payment.walletId === id;
+          const unlinkTx = payment.transactionId ? relatedTxIdSet.has(payment.transactionId) : false;
+          if (unlinkWallet || unlinkTx) {
+            await this.db.debt_payments.update(payment.id, {
+              walletId: unlinkWallet ? null : payment.walletId,
+              transactionId: unlinkTx ? null : payment.transactionId,
+            });
+          }
+        }
+
+        await this.db.wallets.delete(id);
+        await this.recalculateWalletInsideTx(affectedOtherWalletIds, existing.bookId);
+      },
+    );
   }
 
   async listCategories(bookId: string, includeArchived = false): Promise<Category[]> {

@@ -8,6 +8,8 @@ import { formatMoney, formatNumberInput, formatShortDate, parseNumberInput } fro
 import { SegmentedProgressBar } from '../components/charts/SegmentedProgressBar';
 import { ActionButton } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
+import { TaksaSelect } from '../components/ui/TaksaSelect';
+import { WalletAvatar } from '../components/wallet/WalletAvatar';
 
 function estimateMonthlyDeposit(goal: SavingsGoal): number | null {
   if (!goal.deadlineDate) return null;
@@ -310,18 +312,19 @@ export function GoalsPage() {
               <label htmlFor="g-wallet" className="block text-xs text-muted mb-1">
                 Pilih Dompet
               </label>
-              <select
+              <TaksaSelect
                 id="g-wallet"
+                label="Pilih Dompet"
+                sheetTitle="Pilih Dompet Sumber"
                 value={walletId}
-                onChange={(e) => setWalletId(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                {wallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setWalletId}
+                options={wallets.map((w) => ({
+                  value: w.id,
+                  label: w.name,
+                  description: formatMoney(w.currentBalance, currency, { masked }),
+                  icon: <WalletAvatar wallet={w} size="sm" />,
+                }))}
+              />
             </div>
           ) : null}
 

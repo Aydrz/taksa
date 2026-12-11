@@ -27,6 +27,7 @@ import { isNativeAndroid } from '../utils/nativeAndroid';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { AVAILABLE_ICON_NAMES, CategoryIcon } from '../components/ui/CategoryIcon';
+import { TaksaSelect } from '../components/ui/TaksaSelect';
 
 const CAT_COLORS = ['#8538FD', '#3FC6A0', '#66B2FD', '#E59B37', '#FE8477', '#A1A1A5'];
 
@@ -362,21 +363,24 @@ export function SettingsPage() {
           </button>
 
           {settings?.pinEnabled ? (
-            <div className="flex items-center gap-2 text-xs text-muted">
-              <label htmlFor="autolock-min">Kunci otomatis:</label>
-              <select
+            <div className="flex items-center gap-2 text-xs text-muted w-full sm:w-auto">
+              <label htmlFor="autolock-min" className="shrink-0">
+                Kunci otomatis:
+              </label>
+              <TaksaSelect
                 id="autolock-min"
-                value={settings.autoLockMinutes}
-                onChange={(e) =>
-                  void updateSecuritySettings({ autoLockMinutes: Number(e.target.value) })
-                }
-                className="min-h-[40px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-2.5 text-ink"
-              >
-                <option value={1}>1 menit</option>
-                <option value={5}>5 menit</option>
-                <option value={15}>15 menit</option>
-                <option value={0}>Hanya saat dibuka ulang</option>
-              </select>
+                label="Kunci otomatis"
+                sheetTitle="Waktu Kunci Otomatis"
+                value={String(settings.autoLockMinutes)}
+                onChange={(val) => void updateSecuritySettings({ autoLockMinutes: Number(val) })}
+                className="min-w-[175px]"
+                options={[
+                  { value: '1', label: '1 menit', description: 'Kunci cepat setelah keluar aplikasi' },
+                  { value: '5', label: '5 menit', description: 'Seimbang untuk pemakaian harian' },
+                  { value: '15', label: '15 menit', description: 'Jeda lebih lama saat berpindah aplikasi' },
+                  { value: '0', label: 'Hanya saat dibuka ulang', description: 'Tidak mengunci otomatis saat minimalkan' },
+                ]}
+              />
             </div>
           ) : null}
         </div>

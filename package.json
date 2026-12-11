@@ -1,7 +1,7 @@
 {
   "name": "taksa-pwa",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Mobile-first, offline-first personal and side-business finance PWA",
   "type": "module",
   "scripts": {

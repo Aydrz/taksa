@@ -1,14 +1,23 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import {
   Archive,
   ArrowsLeftRight,
-  BookOpen,
   ImageSquare,
   PencilSimple,
   Plus,
   Sparkle,
   Trash,
 } from '@phosphor-icons/react';
+import { BOOK_CURRENCY_OPTIONS, BOOK_ICON_OPTIONS } from '../data/bookOptions';
 import {
   detectWalletProviderFromName,
   getWalletProviderById,
@@ -18,13 +27,15 @@ import {
 } from '../data/walletProviders';
 import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
-import type { Wallet, WalletType } from '../types/finance';
+import type { Book, Wallet, WalletType } from '../types/finance';
 import { formatMoney, formatNumberInput, parseNumberInput } from '../utils/format';
 import { resizeImageToLogoDataUrl } from '../utils/imageResize';
 import { applyEdgeResistance, resolveSwipeDirection } from '../utils/motionMath';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { AnimatedMoney } from '../components/ui/AnimatedMoney';
 import { BottomSheet } from '../components/ui/BottomSheet';
+import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { TaksaSelect, type TaksaSelectOption } from '../components/ui/TaksaSelect';
 import { ProviderLogo } from '../components/wallet/ProviderLogo';
 import { WalletAvatar } from '../components/wallet/WalletAvatar';
 import { WalletCardVisual } from '../components/wallet/WalletCardVisual';
@@ -37,6 +48,15 @@ const WALLET_TYPE_LABEL: Record<WalletType, string> = {
   investment: 'Investasi & Emas',
   other: 'Lainnya',
 };
+
+const ASSET_TYPE_OPTIONS: TaksaSelectOption[] = [
+  { value: 'bank', label: 'Rekening Bank', description: 'Bank konvensional, syariah, BPD, atau digital' },
+  { value: 'ewallet', label: 'E-Wallet', description: 'GoPay, DANA, OVO, ShopeePay, LinkAja' },
+  { value: 'cash', label: 'Tunai', description: 'Uang kas fisik dan brankas' },
+  { value: 'savings', label: 'Tabungan', description: 'Rekening atau kantong simpanan terpisah' },
+  { value: 'investment', label: 'Investasi & Emas', description: 'Reksa dana, saham, emas, atau kripto' },
+  { value: 'other', label: 'Lainnya', description: 'Aset atau instrumen keuangan khusus' },
+];
 
 const WALLET_COLORS = ['#8538FD', '#39D98A', '#66B2FD', '#E8A43E', '#FF7066'];
 
@@ -55,10 +75,14 @@ export function WalletsPage() {
     activeBook,
     wallets,
     allWallets,
+    transactions,
     switchBook,
     createBook,
+    updateBook,
+    deleteBook,
     createWallet,
     updateWallet,
+    deleteWallet,
     openQuickAdd,
   } = useTaksa();
 
@@ -74,6 +98,8 @@ export function WalletsPage() {
   const [slideDir, setSlideDir] = useState<'next' | 'prev' | 'swap'>('swap');
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
+
+  // Wallet Create / Edit sheet state
   const [walletSheetOpen, setWalletSheetOpen] = useState(false);
   const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [wName, setWName] = useState('');
@@ -86,13 +112,25 @@ export function WalletsPage() {
   const [logoError, setLogoError] = useState<string | null>(null);
   const [wBalance, setWBalance] = useState('');
   const [wColor, setWColor] = useState('#8538FD');
+  const [walletError, setWalletError] = useState<string | null>(null);
+  const [deletingWalletTarget, setDeletingWalletTarget] = useState<Wallet | null>(null);
+  const [deleteWalletError, setDeleteWalletError] = useState<string | null>(null);
 
+  // Book Create / Edit / Delete sheet state
   const [bookSheetOpen, setBookSheetOpen] = useState(false);
+  const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [bName, setBName] = useState('');
   const [bCurrency, setBCurrency] = useState('IDR');
+  const [bIcon, setBIcon] = useState('Briefcase');
   const [bInitial, setBInitial] = useState('');
+  const [bookError, setBookError] = useState<string | null>(null);
+  const [deletingBookTarget, setDeletingBookTarget] = useState<Book | null>(null);
+  const [deleteBookError, setDeleteBookError] = useState<string | null>(null);
+
   const saveWalletAction = useAsyncAction();
-  const createBookAction = useAsyncAction();
+  const deleteWalletAction = useAsyncAction();
+  const saveBookAction = useAsyncAction();
+  const deleteBookAction = useAsyncAction();
   const logoUploadAction = useAsyncAction({ minDurationMs: 120 });
   const rowAction = useKeyedAsyncAction();
 
@@ -101,11 +139,19 @@ export function WalletsPage() {
   const safeIdx = Math.min(selectedIdx, Math.max(0, wallets.length - 1));
   const activeWallet = wallets[safeIdx] ?? null;
   const archivedWallets = allWallets.filter((w) => w.isArchived);
+  const dragLift = Math.min(1, Math.abs(dragX) / 96);
 
   const visibleProviders = useMemo(
     () => WALLET_PROVIDERS.filter((p) => p.group === providerTab),
     [providerTab],
   );
+
+  const linkedTxCountForDelete = useMemo(() => {
+    if (!deletingWalletTarget) return 0;
+    return transactions.filter(
+      (tx) => tx.walletId === deletingWalletTarget.id || tx.toWalletId === deletingWalletTarget.id,
+    ).length;
+  }, [deletingWalletTarget, transactions]);
 
   const previewWallet: Wallet = useMemo(
     () => ({
@@ -144,26 +190,48 @@ export function WalletsPage() {
     setWLastFour('');
     setWCustomLogo(undefined);
     setLogoError(null);
+    setWalletError(null);
     setWBalance('');
     setWColor('#F15A23');
     setWalletSheetOpen(true);
   };
 
-  const openEditWallet = () => {
-    if (!activeWallet) return;
-    const resolved = resolveWalletProvider(activeWallet);
-    setEditingWalletId(activeWallet.id);
-    setWName(activeWallet.name);
-    setWType(activeWallet.type);
-    setWProvider(activeWallet.provider ?? resolved?.id ?? 'custom');
+  const openEditWallet = (target: Wallet | null = activeWallet) => {
+    if (!target) return;
+    const resolved = resolveWalletProvider(target);
+    setEditingWalletId(target.id);
+    setWName(target.name);
+    setWType(target.type);
+    setWProvider(target.provider ?? resolved?.id ?? 'custom');
     setWProviderLocked(true);
     setProviderTab(resolved?.group ?? 'cash');
-    setWLastFour(activeWallet.lastFour ?? '');
-    setWCustomLogo(activeWallet.customLogoDataUrl);
+    setWLastFour(target.lastFour ?? '');
+    setWCustomLogo(target.customLogoDataUrl);
     setLogoError(null);
-    setWBalance('');
-    setWColor(activeWallet.color);
+    setWalletError(null);
+    setWBalance(target.initialBalance > 0 ? formatNumberInput(String(target.initialBalance)) : '0');
+    setWColor(target.color);
     setWalletSheetOpen(true);
+  };
+
+  const openNewBook = () => {
+    setEditingBookId(null);
+    setBName('');
+    setBCurrency('IDR');
+    setBIcon('Briefcase');
+    setBInitial('');
+    setBookError(null);
+    setBookSheetOpen(true);
+  };
+
+  const openEditBook = (book: Book) => {
+    setEditingBookId(book.id);
+    setBName(book.name);
+    setBCurrency(book.currency);
+    setBIcon(book.icon || 'Briefcase');
+    setBInitial('');
+    setBookError(null);
+    setBookSheetOpen(true);
   };
 
   const handleSelectProvider = (providerId: string) => {
@@ -283,6 +351,7 @@ export function WalletsPage() {
   const handleSaveWallet = async (e: FormEvent) => {
     e.preventDefault();
     if (!wName.trim() || saveWalletAction.busy || logoUploadAction.busy) return;
+    setWalletError(null);
     const icon =
       wType === 'cash'
         ? 'Banknote'
@@ -295,49 +364,130 @@ export function WalletsPage() {
               : 'Wallet';
 
     const saved = await saveWalletAction.run(async () => {
-      if (editingWalletId) {
-        await updateWallet(editingWalletId, {
-          name: wName,
-          type: wType,
-          color: wColor,
-          icon,
-          provider: wProvider,
-          lastFour: wLastFour,
-          customLogoDataUrl: wCustomLogo ?? '',
-        });
-      } else {
-        await createWallet({
-          name: wName,
-          type: wType,
-          initialBalance: parseNumberInput(wBalance),
-          color: wColor,
-          icon,
-          provider: wProvider,
-          lastFour: wLastFour || undefined,
-          customLogoDataUrl: wCustomLogo,
-        });
+      try {
+        if (editingWalletId) {
+          await updateWallet(editingWalletId, {
+            name: wName,
+            type: wType,
+            color: wColor,
+            icon,
+            provider: wProvider,
+            lastFour: wLastFour,
+            customLogoDataUrl: wCustomLogo ?? '',
+            initialBalance: parseNumberInput(wBalance),
+          });
+        } else {
+          await createWallet({
+            name: wName,
+            type: wType,
+            initialBalance: parseNumberInput(wBalance),
+            color: wColor,
+            icon,
+            provider: wProvider,
+            lastFour: wLastFour || undefined,
+            customLogoDataUrl: wCustomLogo,
+          });
+        }
+        return true;
+      } catch (err) {
+        setWalletError(err instanceof Error ? err.message : 'Gagal menyimpan dompet.');
+        return false;
       }
-      return true;
     });
     if (saved) {
       setWalletSheetOpen(false);
     }
   };
 
-  const handleCreateBook = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!bName.trim() || createBookAction.busy) return;
-    const created = await createBookAction.run(async () => {
-      await createBook(bName, bCurrency, 'Briefcase', parseNumberInput(bInitial));
-      return true;
+  const handleArchiveFromDeletePrompt = async () => {
+    if (!deletingWalletTarget || deleteWalletAction.busy) return;
+    setDeleteWalletError(null);
+    const archived = await deleteWalletAction.run(async () => {
+      try {
+        await updateWallet(deletingWalletTarget.id, { isArchived: true });
+        return true;
+      } catch (err) {
+        setDeleteWalletError(err instanceof Error ? err.message : 'Gagal mengarsipkan dompet.');
+        return false;
+      }
     });
-    if (created) {
+    if (archived) {
+      setDeletingWalletTarget(null);
+      setWalletSheetOpen(false);
+      setSelectedIdx(0);
+    }
+  };
+
+  const handleConfirmDeleteWallet = async () => {
+    if (!deletingWalletTarget || deleteWalletAction.busy) return;
+    setDeleteWalletError(null);
+    const deleted = await deleteWalletAction.run(async () => {
+      try {
+        await deleteWallet(deletingWalletTarget.id);
+        return true;
+      } catch (err) {
+        setDeleteWalletError(err instanceof Error ? err.message : 'Gagal menghapus dompet.');
+        return false;
+      }
+    });
+    if (deleted) {
+      setDeletingWalletTarget(null);
+      setWalletSheetOpen(false);
+      setSelectedIdx(0);
+    }
+  };
+
+  const handleSaveBook = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!bName.trim() || saveBookAction.busy) return;
+    setBookError(null);
+    const saved = await saveBookAction.run(async () => {
+      try {
+        if (editingBookId) {
+          await updateBook(editingBookId, {
+            name: bName,
+            currency: bCurrency,
+            icon: bIcon,
+          });
+        } else {
+          await createBook(bName, bCurrency, bIcon, parseNumberInput(bInitial));
+        }
+        return true;
+      } catch (err) {
+        setBookError(err instanceof Error ? err.message : 'Gagal menyimpan buku kas.');
+        return false;
+      }
+    });
+    if (saved) {
       setBName('');
       setBInitial('');
       setSelectedIdx(0);
       setBookSheetOpen(false);
     }
   };
+
+  const handleConfirmDeleteBook = async () => {
+    if (!deletingBookTarget || deleteBookAction.busy) return;
+    setDeleteBookError(null);
+    const deleted = await deleteBookAction.run(async () => {
+      try {
+        await deleteBook(deletingBookTarget.id);
+        return true;
+      } catch (err) {
+        setDeleteBookError(err instanceof Error ? err.message : 'Gagal menghapus buku kas.');
+        return false;
+      }
+    });
+    if (deleted) {
+      setDeletingBookTarget(null);
+      setBookSheetOpen(false);
+      setSelectedIdx(0);
+    }
+  };
+
+  const editingWalletObj = editingWalletId
+    ? allWallets.find((w) => w.id === editingWalletId) ?? null
+    : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -347,21 +497,29 @@ export function WalletsPage() {
         <span className="block taksa-title-muted">Dompet</span>
       </h1>
 
-      {/* 1:1 Behance Card Management Deck with Authentic Bank, E-Wallet & Investment Cards */}
+      {/* 1:1 Behance Card Management Deck with Parallax Stack & Authentic Bank Cards */}
       {activeWallet ? (
         <section aria-label="Kartu dompet terpilih" className="flex flex-col items-center gap-5">
-          {/* Stacked peeking deck illusion */}
-          <div className="w-full flex flex-col items-center">
+          {/* Interactive Stacked Peeking Deck */}
+          <div className="relative w-full flex flex-col items-center">
             {wallets.length > 2 ? (
               <div
                 aria-hidden="true"
                 className="w-[84%] h-3 rounded-t-2xl bg-white/[0.04] border-t border-x border-white/[0.06] -mb-1.5"
+                style={{
+                  transform: `translate3d(0, ${(1 - dragLift) * 1.5}px, 0) scaleX(${(0.97 + dragLift * 0.025).toFixed(4)})`,
+                  transition: dragging ? 'none' : 'transform 260ms var(--ease-taksa)',
+                }}
               />
             ) : null}
             {wallets.length > 1 ? (
               <div
                 aria-hidden="true"
                 className="w-[92%] h-3 rounded-t-2xl bg-white/[0.06] border-t border-x border-white/[0.08] -mb-1.5"
+                style={{
+                  transform: `translate3d(0, ${(1 - dragLift) * 2}px, 0) scaleX(${(0.985 + dragLift * 0.015).toFixed(4)})`,
+                  transition: dragging ? 'none' : 'transform 260ms var(--ease-taksa)',
+                }}
               />
             ) : null}
 
@@ -397,9 +555,9 @@ export function WalletsPage() {
                 style={{
                   transform:
                     dragX !== 0
-                      ? `translate3d(${dragX}px, 0, 0) rotate(${(dragX * 0.022).toFixed(2)}deg)`
+                      ? `translate3d(${dragX}px, 0, 0) rotate(${(dragX * 0.024).toFixed(2)}deg)`
                       : undefined,
-                  transition: dragging ? 'none' : 'transform 220ms var(--ease-taksa)',
+                  transition: dragging ? 'none' : 'transform 240ms var(--ease-taksa)',
                 }}
               >
                 <WalletCardVisual
@@ -424,7 +582,7 @@ export function WalletsPage() {
                     aria-selected={isSelected}
                     aria-label={`Pilih dompet ${w.name}`}
                     onClick={() => selectCardIndex(idx)}
-                    className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ease-[var(--ease-taksa)] ${
+                    className={`h-1.5 rounded-full transition-[width,background-color] duration-220 ease-[var(--ease-taksa)] ${
                       isSelected ? 'w-6 bg-ink' : 'w-1.5 bg-border hover:bg-muted'
                     }`}
                   />
@@ -433,7 +591,7 @@ export function WalletsPage() {
             </div>
           ) : null}
 
-          {/* Centered Available Balance BELOW the Card (smoothly rolls on card swipe) */}
+          {/* Centered Available Balance BELOW the Card */}
           <div className="flex flex-col items-center text-center gap-1">
             <span className="text-xs font-normal text-muted">Saldo Tersedia</span>
             <p className="taksa-num text-[34px] font-semibold tracking-[-0.03em] leading-none text-ink">
@@ -441,14 +599,14 @@ export function WalletsPage() {
             </p>
           </div>
 
-          {/* 4 Large Matte Circular Action Buttons */}
+          {/* 4 Large Matte Circular Action Buttons (Behance 1:1) */}
           <div className="grid grid-cols-4 gap-3.5 w-full max-w-[340px]">
             <button
               type="button"
               onClick={openNewWallet}
               className="flex flex-col items-center gap-2 text-[11.5px] text-muted hover:text-ink transition-colors"
             >
-              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-95 transition-transform">
+              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-92 transition-transform">
                 <Plus size={20} weight="regular" aria-hidden="true" />
               </span>
               Tambah
@@ -458,17 +616,17 @@ export function WalletsPage() {
               onClick={() => openQuickAdd('transfer')}
               className="flex flex-col items-center gap-2 text-[11.5px] text-muted hover:text-ink transition-colors"
             >
-              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-95 transition-transform">
+              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-92 transition-transform">
                 <ArrowsLeftRight size={20} weight="regular" aria-hidden="true" />
               </span>
               Transfer
             </button>
             <button
               type="button"
-              onClick={openEditWallet}
+              onClick={() => openEditWallet(activeWallet)}
               className="flex flex-col items-center gap-2 text-[11.5px] text-muted hover:text-ink transition-colors"
             >
-              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-95 transition-transform">
+              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-92 transition-transform">
                 <PencilSimple size={19} weight="regular" aria-hidden="true" />
               </span>
               Ubah
@@ -487,7 +645,7 @@ export function WalletsPage() {
               }}
               className="flex flex-col items-center gap-2 text-[11.5px] text-muted hover:text-ink disabled:opacity-40 transition-colors"
             >
-              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-95 transition-transform">
+              <span className="taksa-circle-btn w-14 h-14 rounded-full flex items-center justify-center text-ink active:scale-92 transition-transform">
                 {rowAction.isBusy(`archive-${activeWallet.id}`) ? (
                   <LoadingSpinner size={18} />
                 ) : (
@@ -500,36 +658,88 @@ export function WalletsPage() {
         </section>
       ) : null}
 
-      {/* All active wallets floating cards */}
+      {/* All active wallets floating cards with 1-tap Edit & Delete */}
       <section aria-label="Daftar seluruh dompet" className="flex flex-col gap-3">
-        <h2 className="text-[15px] font-medium text-ink">Dompet & Aset Buku {activeBook?.name}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-medium text-ink">Dompet & Aset Buku {activeBook?.name}</h2>
+          <button
+            type="button"
+            onClick={openNewWallet}
+            className="taksa-circle-btn min-h-[38px] px-3 rounded-full text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:border-[#8538FD]/50 active:scale-95 transition-[transform,border-color]"
+          >
+            <Plus size={14} weight="bold" aria-hidden="true" />
+            Dompet
+          </button>
+        </div>
+
         <div className="flex flex-col gap-2.5">
           {wallets.map((w, idx) => {
             const selected = idx === safeIdx;
             const prov = resolveWalletProvider(w);
             return (
-              <button
+              <div
                 key={w.id}
-                type="button"
-                onClick={() => selectCardIndex(idx)}
-                className={`taksa-tx-card w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors ${
+                style={{ '--stagger-i': Math.min(idx, 6) } as CSSProperties}
+                className={`taksa-tx-card taksa-stagger px-3.5 py-3 flex items-center gap-3 transition-[border-color,transform] duration-200 ${
                   selected ? 'border-[#8538FD]/60' : 'hover:border-[#8538FD]/30'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => selectCardIndex(idx)}
+                  aria-label={`Pilih kartu ${w.name}`}
+                  className="shrink-0 active:scale-95 transition-transform"
+                >
                   <WalletAvatar wallet={w} size="md" />
-                  <div className="min-w-0">
+                </button>
+
+                <div className="min-w-0 flex-1 flex flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => selectCardIndex(idx)}
+                    aria-label={`Buka detail kartu ${w.name}`}
+                    className="w-full flex items-baseline justify-between gap-2 text-left"
+                  >
                     <p className="text-sm font-medium text-ink truncate">{w.name}</p>
-                    <p className="text-xs text-muted truncate">
+                    <p className="taksa-num text-sm font-semibold text-ink shrink-0">
+                      {formatMoney(w.currentBalance, currency, { masked })}
+                    </p>
+                  </button>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => selectCardIndex(idx)}
+                      className="text-xs text-muted truncate text-left min-w-0 flex-1"
+                    >
                       {prov ? prov.name : WALLET_TYPE_LABEL[w.type]}
                       {w.lastFour ? ` · •••• ${w.lastFour}` : ''}
-                    </p>
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditWallet(w)}
+                        aria-label={`Ubah dompet ${w.name}`}
+                        className="w-8 h-8 rounded-full bg-surface-alt/75 text-muted hover:text-ink flex items-center justify-center active:scale-90 transition-[transform,color]"
+                      >
+                        <PencilSimple size={14} weight="duotone" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={wallets.length <= 1}
+                        onClick={() => {
+                          setDeleteWalletError(null);
+                          setDeletingWalletTarget(w);
+                        }}
+                        aria-label={`Hapus dompet ${w.name}`}
+                        className="w-8 h-8 rounded-full bg-surface-alt/75 text-muted hover:text-danger disabled:opacity-30 flex items-center justify-center active:scale-90 transition-[transform,color]"
+                      >
+                        <Trash size={14} weight="duotone" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <p className="taksa-num text-sm font-semibold text-ink shrink-0">
-                  {formatMoney(w.currentBalance, currency, { masked })}
-                </p>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -540,20 +750,33 @@ export function WalletsPage() {
             {archivedWallets.map((w) => {
               const restoring = rowAction.isBusy(`restore-${w.id}`);
               return (
-                <div key={w.id} className="taksa-tx-card px-4 py-3 flex items-center justify-between gap-3 opacity-80">
-                  <span className="text-sm text-muted truncate">{w.name}</span>
-                  <button
-                    type="button"
-                    disabled={restoring}
-                    aria-busy={restoring || undefined}
-                    onClick={() =>
-                      void rowAction.run(`restore-${w.id}`, () => updateWallet(w.id, { isArchived: false }))
-                    }
-                    className="min-h-[38px] px-3.5 rounded-full bg-surface-alt text-xs font-medium text-ink inline-flex items-center gap-1.5 disabled:opacity-60 active:scale-95 transition-[transform,opacity]"
-                  >
-                    {restoring ? <LoadingSpinner size={13} /> : null}
-                    <span>{restoring ? 'Mengaktifkan...' : 'Aktifkan'}</span>
-                  </button>
+                <div key={w.id} className="taksa-tx-card px-4 py-3 flex items-center justify-between gap-3 opacity-85">
+                  <span className="text-sm text-muted truncate min-w-0">{w.name}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={restoring}
+                      aria-busy={restoring || undefined}
+                      onClick={() =>
+                        void rowAction.run(`restore-${w.id}`, () => updateWallet(w.id, { isArchived: false }))
+                      }
+                      className="min-h-[38px] px-3.5 rounded-full bg-surface-alt text-xs font-medium text-ink inline-flex items-center gap-1.5 disabled:opacity-60 active:scale-95 transition-[transform,opacity]"
+                    >
+                      {restoring ? <LoadingSpinner size={13} /> : null}
+                      <span>{restoring ? 'Mengaktifkan...' : 'Aktifkan'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteWalletError(null);
+                        setDeletingWalletTarget(w);
+                      }}
+                      aria-label={`Hapus permanen dompet ${w.name}`}
+                      className="w-9 h-9 rounded-full bg-danger/12 text-danger hover:bg-danger/20 flex items-center justify-center active:scale-90 transition-[transform,background-color]"
+                    >
+                      <Trash size={15} weight="duotone" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -561,14 +784,14 @@ export function WalletsPage() {
         ) : null}
       </section>
 
-      {/* Multi-Book Manager */}
+      {/* Multi-Book Manager (Full CRUD) */}
       <section aria-label="Multi-buku kas" className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-ink">Buku Kas</h2>
           <button
             type="button"
-            onClick={() => setBookSheetOpen(true)}
-            className="taksa-circle-btn min-h-[40px] px-3.5 rounded-full text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:border-[#8538FD]/50 transition-colors"
+            onClick={openNewBook}
+            className="taksa-circle-btn min-h-[40px] px-3.5 rounded-full text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:border-[#8538FD]/50 active:scale-95 transition-[transform,border-color]"
           >
             <Plus size={14} weight="bold" aria-hidden="true" />
             Buku Baru
@@ -576,43 +799,64 @@ export function WalletsPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {books.map((book) => {
+          {books.map((book, idx) => {
             const isActive = book.id === activeBook?.id;
             return (
-              <button
+              <div
                 key={book.id}
-                type="button"
-                onClick={() => {
-                  void switchBook(book.id);
-                  setSelectedIdx(0);
-                }}
-                className={`taksa-tx-card p-4 text-left flex items-center justify-between gap-3 transition-colors ${
+                style={{ '--stagger-i': Math.min(idx, 6) } as CSSProperties}
+                className={`taksa-tx-card taksa-stagger p-3.5 flex items-center justify-between gap-2 transition-colors ${
                   isActive ? 'border-[#8538FD] bg-[#8538FD]/10' : 'hover:border-[#8538FD]/35'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void switchBook(book.id);
+                    setSelectedIdx(0);
+                  }}
+                  aria-label={`Buka buku kas ${book.name}`}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"
+                >
                   <span className="w-10 h-10 rounded-full bg-[var(--taksa-well-bg)] flex items-center justify-center shrink-0">
-                    <BookOpen size={18} weight="duotone" className="text-primary" aria-hidden="true" />
+                    <CategoryIcon
+                      name={book.icon || 'Briefcase'}
+                      size={18}
+                      color={isActive ? '#9C74FD' : undefined}
+                    />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink truncate">{book.name}</p>
-                    <p className="text-xs text-muted">Mata uang {book.currency}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium text-ink truncate">{book.name}</p>
+                      {isActive ? (
+                        <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#8538FD]/20 text-primary shrink-0">
+                          Aktif
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted mt-0.5">Mata uang {book.currency}</p>
                   </div>
-                </div>
-                {isActive ? (
-                  <span className="text-xs font-medium text-primary shrink-0">Aktif</span>
-                ) : null}
-              </button>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openEditBook(book)}
+                  aria-label={`Ubah buku kas ${book.name}`}
+                  className="w-9 h-9 rounded-full bg-surface-alt/75 text-muted hover:text-ink flex items-center justify-center shrink-0 active:scale-90 transition-[transform,color]"
+                >
+                  <PencilSimple size={15} weight="duotone" aria-hidden="true" />
+                </button>
+              </div>
             );
           })}
         </div>
       </section>
 
-      {/* Wallet Create/Edit Sheet with Live Preview, 37 Indonesian Providers & Offline Custom Logo Upload */}
+      {/* Wallet Create/Edit Sheet */}
       <BottomSheet
         open={walletSheetOpen}
         onClose={() => setWalletSheetOpen(false)}
-        busy={saveWalletAction.busy || logoUploadAction.busy}
+        busy={saveWalletAction.busy || logoUploadAction.busy || deleteWalletAction.busy}
         title={editingWalletId ? 'Ubah Dompet' : 'Dompet & Aset Baru'}
         subtitle="Pilih bank, e-wallet, investasi, atau unggah logo kustom luring"
       >
@@ -696,7 +940,7 @@ export function WalletsPage() {
             </div>
           </div>
 
-          {/* Offline Custom Logo Uploader (works for any bank, BPD, cooperative, or custom card) */}
+          {/* Offline Custom Logo Uploader */}
           <div className="rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {wCustomLogo ? (
@@ -775,18 +1019,15 @@ export function WalletsPage() {
               <label htmlFor="w-type" className="block text-xs text-muted mb-1">
                 Jenis Aset
               </label>
-              <select
+              <TaksaSelect
                 id="w-type"
+                label="Jenis Aset"
+                sheetTitle="Pilih Jenis Aset"
                 value={wType}
-                onChange={(e) => setWType(e.target.value as WalletType)}
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                {Object.entries(WALLET_TYPE_LABEL).map(([val, lbl]) => (
-                  <option key={val} value={val}>
-                    {lbl}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setWType(val as WalletType)}
+                disabled={saveWalletAction.busy}
+                options={ASSET_TYPE_OPTIONS}
+              />
             </div>
             <div>
               <label htmlFor="w-last4" className="block text-xs text-muted mb-1">
@@ -805,22 +1046,25 @@ export function WalletsPage() {
             </div>
           </div>
 
-          {!editingWalletId ? (
-            <div>
-              <label htmlFor="w-bal" className="block text-xs text-muted mb-1">
-                Saldo / Nilai Aset Awal ({currency})
-              </label>
-              <input
-                id="w-bal"
-                type="text"
-                inputMode="numeric"
-                value={wBalance}
-                onChange={(e) => setWBalance(formatNumberInput(e.target.value))}
-                placeholder="0"
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-base font-semibold taksa-num text-ink"
-              />
-            </div>
-          ) : null}
+          <div>
+            <label htmlFor="w-bal" className="block text-xs text-muted mb-1">
+              Saldo / Nilai Aset Awal ({currency})
+            </label>
+            <input
+              id="w-bal"
+              type="text"
+              inputMode="numeric"
+              value={wBalance}
+              onChange={(e) => setWBalance(formatNumberInput(e.target.value))}
+              placeholder="0"
+              className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-base font-semibold taksa-num text-ink"
+            />
+            {editingWalletId ? (
+              <p className="text-[11px] text-muted mt-1">
+                Saldo terkini akan otomatis dihitung ulang dari saldo awal dan riwayat transaksi.
+              </p>
+            ) : null}
+          </div>
 
           {wProvider === 'custom' ? (
             <div>
@@ -842,6 +1086,12 @@ export function WalletsPage() {
             </div>
           ) : null}
 
+          {walletError ? (
+            <p role="alert" className="text-xs text-danger bg-danger/10 rounded-xl px-3.5 py-2">
+              {walletError}
+            </p>
+          ) : null}
+
           <ActionButton
             type="submit"
             loading={saveWalletAction.busy}
@@ -851,20 +1101,122 @@ export function WalletsPage() {
           >
             {editingWalletId ? 'Simpan Perubahan' : 'Simpan Dompet'}
           </ActionButton>
+
+          {editingWalletObj ? (
+            <button
+              type="button"
+              disabled={saveWalletAction.busy || (!editingWalletObj.isArchived && wallets.length <= 1)}
+              onClick={() => {
+                setDeleteWalletError(null);
+                setDeletingWalletTarget(editingWalletObj);
+              }}
+              className="w-full min-h-[44px] rounded-full bg-danger/12 text-danger text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-danger/20 disabled:opacity-40"
+            >
+              <Trash size={15} weight="duotone" aria-hidden="true" />
+              Hapus Dompet Ini
+            </button>
+          ) : null}
         </form>
       </BottomSheet>
 
-      {/* New Book Sheet */}
+      {/* Delete Wallet Confirmation Sheet */}
+      <BottomSheet
+        open={deletingWalletTarget !== null}
+        onClose={() => setDeletingWalletTarget(null)}
+        busy={deleteWalletAction.busy}
+        title="Hapus Dompet"
+        subtitle={deletingWalletTarget?.name}
+      >
+        {deletingWalletTarget ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-xs text-muted leading-relaxed">
+              {linkedTxCountForDelete > 0
+                ? `Dompet ini memiliki ${linkedTxCountForDelete} transaksi terkait. Menghapus permanen akan menghapus transaksi tersebut dan menyelaraskan ulang saldo transfer dompet lain.`
+                : 'Dompet ini tidak memiliki transaksi dan akan dihapus permanen dari buku kas.'}
+            </p>
+
+            {deleteWalletError ? (
+              <p role="alert" className="text-xs text-danger bg-danger/10 rounded-xl px-3.5 py-2">
+                {deleteWalletError}
+              </p>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              <ActionButton
+                type="button"
+                variant="danger"
+                loading={deleteWalletAction.busy}
+                loadingLabel="Menghapus..."
+                onClick={() => void handleConfirmDeleteWallet()}
+                className="w-full min-h-[48px] text-sm"
+              >
+                <Trash size={16} weight="duotone" aria-hidden="true" />
+                Hapus Permanen
+              </ActionButton>
+
+              {!deletingWalletTarget.isArchived && wallets.length > 1 ? (
+                <button
+                  type="button"
+                  disabled={deleteWalletAction.busy}
+                  onClick={() => void handleArchiveFromDeletePrompt()}
+                  className="w-full min-h-[46px] rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Archive size={15} weight="duotone" aria-hidden="true" />
+                  Arsipkan Saja (Simpan Riwayat)
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={deleteWalletAction.busy}
+                onClick={() => setDeletingWalletTarget(null)}
+                className="w-full min-h-[44px] rounded-full text-xs font-medium text-muted hover:text-ink"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Book Create / Edit Sheet (Full CRUD with Custom TaksaSelect Currency & Icon Picker) */}
       <BottomSheet
         open={bookSheetOpen}
         onClose={() => setBookSheetOpen(false)}
-        busy={createBookAction.busy}
-        title="Buku Kas Baru"
+        busy={saveBookAction.busy || deleteBookAction.busy}
+        title={editingBookId ? 'Ubah Buku Kas' : 'Buku Kas Baru'}
       >
-        <form onSubmit={(e) => void handleCreateBook(e)} className="flex flex-col gap-4">
+        <form onSubmit={(e) => void handleSaveBook(e)} className="flex flex-col gap-4">
           <p className="text-xs text-muted">
             Pisahkan pencatatan pribadi, usaha sampingan, atau proyek dalam buku kas terpisah.
           </p>
+
+          <div>
+            <span className="block text-xs text-muted mb-2">Ikon Buku Kas</span>
+            <div className="flex items-center gap-2 overflow-x-auto taksa-no-scrollbar pb-0.5">
+              {BOOK_ICON_OPTIONS.map((opt) => {
+                const selected = bIcon === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={saveBookAction.busy}
+                    onClick={() => setBIcon(opt.id)}
+                    aria-label={`Pilih ikon ${opt.label}`}
+                    className={`shrink-0 min-h-[44px] px-3 rounded-2xl border inline-flex items-center gap-2 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
+                      selected
+                        ? 'bg-[#8538FD]/16 border-[#8538FD] text-ink'
+                        : 'bg-surface-alt border-[var(--taksa-border-subtle)] text-muted hover:text-ink'
+                    }`}
+                  >
+                    <CategoryIcon name={opt.id} size={16} color={selected ? '#9C74FD' : undefined} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div>
             <label htmlFor="b-name" className="block text-xs text-muted mb-1">
               Nama Buku Kas
@@ -876,51 +1228,121 @@ export function WalletsPage() {
               value={bName}
               onChange={(e) => setBName(e.target.value)}
               placeholder="Misal: Usaha Sampingan"
+              maxLength={40}
               className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+
+          <div className={editingBookId ? 'flex flex-col' : 'grid grid-cols-2 gap-3'}>
             <div>
               <label htmlFor="b-curr" className="block text-xs text-muted mb-1">
                 Mata Uang
               </label>
-              <select
+              <TaksaSelect
                 id="b-curr"
+                label="Mata Uang"
+                sheetTitle="Pilih Mata Uang"
+                sheetSubtitle="Simbol mata uang yang dipakai pada seluruh kartu dan grafik"
                 value={bCurrency}
-                onChange={(e) => setBCurrency(e.target.value)}
-                className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                <option value="IDR">IDR (Rp)</option>
-                <option value="USD">USD ($)</option>
-                <option value="SGD">SGD (S$)</option>
-                <option value="MYR">MYR (RM)</option>
-                <option value="EUR">EUR (€)</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="b-init" className="block text-xs text-muted mb-1">
-                Saldo Awal Tunai
-              </label>
-              <input
-                id="b-init"
-                type="text"
-                inputMode="numeric"
-                value={bInitial}
-                onChange={(e) => setBInitial(formatNumberInput(e.target.value))}
-                placeholder="0"
-                className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm taksa-num text-ink"
+                onChange={setBCurrency}
+                disabled={saveBookAction.busy}
+                options={BOOK_CURRENCY_OPTIONS}
               />
             </div>
+
+            {!editingBookId ? (
+              <div>
+                <label htmlFor="b-init" className="block text-xs text-muted mb-1">
+                  Saldo Awal Tunai
+                </label>
+                <input
+                  id="b-init"
+                  type="text"
+                  inputMode="numeric"
+                  value={bInitial}
+                  onChange={(e) => setBInitial(formatNumberInput(e.target.value))}
+                  placeholder="0"
+                  className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm taksa-num text-ink"
+                />
+              </div>
+            ) : null}
           </div>
+
+          {bookError ? (
+            <p role="alert" className="text-xs text-danger bg-danger/10 rounded-xl px-3.5 py-2">
+              {bookError}
+            </p>
+          ) : null}
+
           <ActionButton
             type="submit"
-            loading={createBookAction.busy}
-            loadingLabel="Membuat buku kas..."
+            loading={saveBookAction.busy}
+            loadingLabel={editingBookId ? 'Menyimpan buku kas...' : 'Membuat buku kas...'}
             className="w-full min-h-[50px] text-sm"
           >
-            Buat Buku Kas
+            {editingBookId ? 'Simpan Perubahan' : 'Buat Buku Kas'}
           </ActionButton>
+
+          {editingBookId ? (
+            <button
+              type="button"
+              disabled={books.length <= 1 || saveBookAction.busy}
+              onClick={() => {
+                const target = books.find((b) => b.id === editingBookId) ?? null;
+                if (target) {
+                  setDeleteBookError(null);
+                  setDeletingBookTarget(target);
+                }
+              }}
+              className="w-full min-h-[44px] rounded-full bg-danger/12 text-danger text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-danger/20 disabled:opacity-40"
+            >
+              <Trash size={15} weight="duotone" aria-hidden="true" />
+              {books.length <= 1 ? 'Buku Kas Terakhir Tidak Bisa Dihapus' : 'Hapus Buku Kas Ini'}
+            </button>
+          ) : null}
         </form>
+      </BottomSheet>
+
+      {/* Delete Book Confirmation Sheet */}
+      <BottomSheet
+        open={deletingBookTarget !== null}
+        onClose={() => setDeletingBookTarget(null)}
+        busy={deleteBookAction.busy}
+        title="Hapus Buku Kas"
+        subtitle={deletingBookTarget?.name}
+      >
+        {deletingBookTarget ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-xs text-muted leading-relaxed">
+              Seluruh dompet, transaksi, kategori, anggaran, jadwal rutin, target tabungan, dan catatan utang di buku kas ini akan dihapus permanen dari perangkat.
+            </p>
+            {deleteBookError ? (
+              <p role="alert" className="text-xs text-danger bg-danger/10 rounded-xl px-3.5 py-2">
+                {deleteBookError}
+              </p>
+            ) : null}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={deleteBookAction.busy}
+                onClick={() => setDeletingBookTarget(null)}
+                className="min-h-[48px] rounded-full bg-surface-alt text-sm font-semibold text-ink disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <ActionButton
+                type="button"
+                variant="danger"
+                loading={deleteBookAction.busy}
+                loadingLabel="Menghapus..."
+                onClick={() => void handleConfirmDeleteBook()}
+                className="min-h-[48px] text-sm"
+              >
+                Hapus Permanen
+              </ActionButton>
+            </div>
+          </div>
+        ) : null}
       </BottomSheet>
     </div>
   );

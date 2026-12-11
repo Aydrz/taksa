@@ -7,6 +7,9 @@ import type { CategoryType, RecurringFrequency, RecurringMode } from '../types/f
 import { formatMoney, formatNumberInput, formatShortDate, parseNumberInput } from '../utils/format';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
+import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { TaksaSelect } from '../components/ui/TaksaSelect';
+import { WalletAvatar } from '../components/wallet/WalletAvatar';
 
 const FREQ_LABEL: Record<RecurringFrequency, string> = {
   daily: 'Harian',
@@ -281,35 +284,36 @@ export function RecurringPage() {
               <label htmlFor="rec-wallet" className="block text-xs text-muted mb-1">
                 Dompet
               </label>
-              <select
+              <TaksaSelect
                 id="rec-wallet"
+                label="Dompet"
+                sheetTitle="Pilih Dompet"
                 value={walletId}
-                onChange={(e) => setWalletId(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                {wallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setWalletId}
+                options={wallets.map((w) => ({
+                  value: w.id,
+                  label: w.name,
+                  description: formatMoney(w.currentBalance, currency, { masked }),
+                  icon: <WalletAvatar wallet={w} size="sm" />,
+                }))}
+              />
             </div>
             <div>
               <label htmlFor="rec-cat" className="block text-xs text-muted mb-1">
                 Kategori
               </label>
-              <select
+              <TaksaSelect
                 id="rec-cat"
+                label="Kategori"
+                sheetTitle="Pilih Kategori"
                 value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                {filteredCats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setCategoryId}
+                options={filteredCats.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  icon: <CategoryIcon name={c.icon} size={16} color={c.color} />,
+                }))}
+              />
             </div>
           </div>
 
@@ -318,16 +322,18 @@ export function RecurringPage() {
               <label htmlFor="rec-freq" className="block text-xs text-muted mb-1">
                 Frekuensi
               </label>
-              <select
+              <TaksaSelect
                 id="rec-freq"
+                label="Frekuensi"
+                sheetTitle="Pilih Frekuensi"
                 value={frequency}
-                onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
-                className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-              >
-                <option value="daily">Harian</option>
-                <option value="weekly">Mingguan</option>
-                <option value="monthly">Bulanan</option>
-              </select>
+                onChange={(val) => setFrequency(val as RecurringFrequency)}
+                options={[
+                  { value: 'daily', label: 'Harian', description: 'Berulang setiap hari' },
+                  { value: 'weekly', label: 'Mingguan', description: 'Berulang tiap 7 hari' },
+                  { value: 'monthly', label: 'Bulanan', description: 'Berulang tiap tanggal yang sama' },
+                ]}
+              />
             </div>
             <div>
               <label htmlFor="rec-date" className="block text-xs text-muted mb-1">
@@ -347,15 +353,25 @@ export function RecurringPage() {
             <label htmlFor="rec-mode" className="block text-xs text-muted mb-1">
               Mode Pencatatan
             </label>
-            <select
+            <TaksaSelect
               id="rec-mode"
+              label="Mode Pencatatan"
+              sheetTitle="Pilih Mode Pencatatan"
               value={mode}
-              onChange={(e) => setMode(e.target.value as RecurringMode)}
-              className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-sm text-ink"
-            >
-              <option value="reminder">Pengingat (konfirmasi 1 ketuk di Beranda)</option>
-              <option value="auto">Otomatis (tercatat sendiri saat jatuh tempo)</option>
-            </select>
+              onChange={(val) => setMode(val as RecurringMode)}
+              options={[
+                {
+                  value: 'reminder',
+                  label: 'Pengingat',
+                  description: 'Konfirmasi 1 ketuk di Beranda saat jatuh tempo',
+                },
+                {
+                  value: 'auto',
+                  label: 'Otomatis',
+                  description: 'Tercatat otomatis di buku kas saat jatuh tempo',
+                },
+              ]}
+            />
           </div>
 
           <ActionButton

@@ -113,15 +113,20 @@ export interface FinanceRepository {
   listBooks(includeArchived?: boolean): Promise<Book[]>;
   createBook(name: string, currency?: string, icon?: string, initialWalletBalance?: number): Promise<Book>;
   updateBook(id: string, patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>): Promise<Book>;
+  deleteBook(id: string): Promise<void>;
 
   listWallets(bookId: string, includeArchived?: boolean): Promise<Wallet[]>;
   createWallet(input: CreateWalletInput): Promise<Wallet>;
   updateWallet(
     id: string,
     patch: Partial<
-      Pick<Wallet, 'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'isArchived'>
+      Pick<
+        Wallet,
+        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+      >
     >,
   ): Promise<Wallet>;
+  deleteWallet(id: string): Promise<void>;
 
   listCategories(bookId: string, includeArchived?: boolean): Promise<Category[]>;
   createCategory(input: CreateCategoryInput): Promise<Category>;

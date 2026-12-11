@@ -28,10 +28,10 @@ export function FloatingBottomDock() {
       onClick={() => setActiveTab(tab)}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 ease-[var(--ease-taksa)] active:scale-95 ${
+      className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-220 ease-[var(--ease-taksa)] active:scale-90 ${
         active
-          ? 'bg-ink text-bg shadow-[0_4px_12px_rgba(255,255,255,0.16)]'
-          : 'bg-[var(--taksa-dock-well)] text-muted hover:text-ink'
+          ? 'bg-ink text-bg scale-[1.04] shadow-[0_6px_16px_rgba(255,255,255,0.2)]'
+          : 'bg-[var(--taksa-dock-well)] text-muted hover:text-ink hover:scale-[1.02]'
       }`}
     >
       {icon}

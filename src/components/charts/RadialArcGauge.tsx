@@ -48,6 +48,7 @@ export function RadialArcGauge({
                 stroke={filled ? activeColor : 'var(--taksa-tick-inactive)'}
                 strokeWidth="3.1"
                 strokeLinecap="round"
+                style={{ transitionDelay: filled ? `${i * 16}ms` : '0ms' }}
                 className="transition-[stroke] duration-300 ease-[var(--ease-taksa)]"
               />
             );
