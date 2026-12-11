@@ -2,8 +2,8 @@
 
 - **Versi Dokumen:** 1.1
 - **Tanggal:** 11 Desember 2026
-- **Status:** M0 Selesai (Identitas Merek & Token Visual Terkunci, Siap M1)
-- **Target Platform:** Mobile-First Progressive Web App (Android, iOS Safari, dan Desktop Browser)
+- **Status:** Rilis v1.0 (Seluruh Milestone M0-M5 Selesai)
+- **Target Platform:** Mobile-First Progressive Web App (Android, iOS Safari, Desktop) & Android APK Lokal
 - **Model Penyimpanan:** 100% Offline-First Lokal (IndexedDB) dengan Batas Adapter Siap Sinkronisasi Cloud (v2)
 - **Target Lisensi Rilis Publik:** MIT License (Umum, Netral, Tanpa Data Pribadi Tertanam)
 
@@ -171,14 +171,14 @@ flowchart TD
 4. **Keterbacaan & Aksesibilitas:** Kontras teks dan angka nominal memenuhi WCAG AA (`>= 4.5:1`), angka mata uang memakai `font-variant-numeric: tabular-nums` agar deretan nominal sejajar rapi, serta dukungan penuh mode Terang dan Gelap.
 5. **Umpan Balik Instan:** Transisi bottom sheet halus, *optimistic state* `< 50 ms` saat menyimpan transaksi, dan *empty state* yang membantu (bukan layar kosong membingungkan) saat buku kas baru belum memiliki data.
 
-### Sistem Identitas & Token Visual Terkunci (M0 - Takaran OLED)
-> **Status Token Visual:** *Terkunci dan teraudit (WCAG AA) pada `src/styles/tokens.css`, `public/icons/`, dan panduan merek `brand-identity/taksa/kit/A/taksa-guidelines.pdf`.*
+### Sistem Identitas & Token Visual (M0 - Takaran Gelap)
+> **Status Token Visual:** *Terkunci dan teraudit (WCAG AA) pada `src/styles/tokens.css` dan `public/icons/`.*
 
-- **Identitas & Logo:** Arah **Takaran OLED** menggunakan simbol huruf `T` geometris dengan palang atas terbelah potongan miring 45 derajat (melambangkan presisi ukuran dan pemisahan buku kas pribadi serta usaha) berpadu wordmark **Taksa**.
-- **Palet Warna (Adaptasi Referensi OLED Fintech + Mode Terang):**
-  - **Mode Gelap OLED (Utama):** Latar `#000000`, permukaan kartu `#0F0F13` dengan garis batas halus `rgba(255, 255, 255, 0.08)`, permukaan sekunder `#1C1B20`, teks `#F3F3F5` (kontras `18.95:1`), teks redup `#A1A1A5` (`8.16:1`), aksen primer `#9C74FD` (`#8538FD` pada kartu hero saldo), pemasukan `#3FC6A0`, pengeluaran `#FE8477`, peringatan `#E59B37`.
-  - **Mode Terang:** Latar `#FAFAFC`, permukaan kartu `#FFFFFF`, teks `#1C1B20` (`16.42:1`), teks redup `#55545A` (`7.19:1`), primer `#8538FD` dengan teks putih `#FFFFFF` (`5.27:1`), pemasukan `#08795E`, pengeluaran `#B4312B`, peringatan `#8F5A06`.
-- **Tipografi Luring:** **Hanken Grotesk** (`OFL-1.1`, variable `wght` 400-700, ~29 KB WOFF2, angka tabular bawaan) menggantikan font komersial *Lufga* dari referensi visual agar 100% kompatibel dengan lisensi MIT dan precache luring.
+- **Identitas & Logo:** Simbol huruf `T` geometris dengan palang atas terbelah potongan miring 45 derajat (melambangkan presisi ukuran dan pemisahan buku kas pribadi serta usaha) berpadu wordmark **Taksa**.
+- **Palet Warna (Adaptasi Tema Gelap & Mode Terang):**
+  - **Mode Gelap (Utama):** Latar `#000000`, permukaan kartu `#0E0E11` / `#0D0D10` dengan garis batas halus `rgba(255, 255, 255, 0.075)`, permukaan sekunder `#18181D`, teks `#F5F5F7`, teks redup `#9898A2`, aksen primer `#9C74FD` (`#8538FD` pada kartu hero saldo), pemasukan `#39D98A`, pengeluaran `#FF7066`, peringatan `#E8A43E`.
+  - **Mode Terang:** Latar `#FAFAFC`, permukaan kartu `#FFFFFF`, teks `#1C1B20`, teks redup `#55545A`, primer `#8538FD` dengan teks putih `#FFFFFF`, pemasukan `#08795E`, pengeluaran `#B4312B`, peringatan `#8F5A06`.
+- **Tipografi Luring:** **Hanken Grotesk** (`OFL-1.1`, variable `wght` 400-700, angka tabular bawaan) yang kompatibel penuh dengan lisensi MIT dan precache luring.
 - **Pola Komponen Kunci:** Kartu hero saldo dengan sudut besar (`26 px`) dan tombol aksi cepat transparan, bilah progres anggaran bergaya segmen (*pill-tick progress*), judul dua nada (*two-tone header*), serta *Floating Bottom Dock* berbentuk kapsul dengan tombol utama `+` menonjol di tengah.
 
 ---
@@ -194,17 +194,17 @@ flowchart TD
 ## 7. Tech Stack & Struktur Folder Proyek
 
 ### Tech Stack Utama
-- **Frontend:** React 19, TypeScript 5.7 (strict mode), Vite 6
-- **Styling:** Tailwind CSS v4 + CSS Design Tokens (`tokens.css` mengikuti referensi desain pengguna)
+- **Frontend:** React 19, TypeScript 5.8 (strict mode), Vite 6
+- **Styling:** Tailwind CSS v4 + CSS Design Tokens (`tokens.css` mengikuti referensi desain)
 - **Penyimpanan Lokal:** IndexedDB via `Dexie.js` (dengan lapisan abstraksi `FinanceRepository`)
-- **PWA & Offline:** `vite-plugin-pwa` (Workbox precache + manifest instalasi Android/iOS)
-- **Ikon & Grafik:** `lucide-react` + komponen grafik SVG ringan responsif (tanpa dependensi berat yang memperlambat muat di ponsel)
-- **Ekspor Laporan:** Generator CSV murni TypeScript + cetak/ekspor PDF berbasis tampilan cetak bersih (`@media print` / generator PDF ringan)
-- **Pengujian:** Vitest (unit test kalkulasi saldo, anggaran, transfer, recurring, backup/restore) + Playwright (uji alur mobile viewport `360px`/`390px` dan mode offline)
+- **PWA & Android Offline:** `vite-plugin-pwa` (Workbox precache + manifest instalasi) + Capacitor 8 Android
+- **Ikon & Grafik:** `@phosphor-icons/react` + komponen grafik SVG ringan responsif (tanpa dependensi berat yang memperlambat muat di ponsel)
+- **Ekspor Laporan:** Generator CSV murni TypeScript + cetak/ekspor PDF berbasis tampilan cetak bersih (`@media print`) + Share/Filesystem native di Android
+- **Pengujian:** Vitest (unit test kalkulasi saldo, anggaran, transfer, recurring, backup, PIN, mutex anti klik ganda, gestur gerak) + Playwright (uji alur mobile viewport `360px`/`390px`)
 
-### Struktur Folder Target (`D:\1. Proyek\1. Aplikasi\21. Taksa\`)
+### Struktur Folder Proyek (`taksa/`)
 ```text
-21. Taksa/
+taksa/
 ├── PRD-Taksa-PWA.md
 ├── README.md
 ├── LICENSE

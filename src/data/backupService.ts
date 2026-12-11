@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { BackupPayloadV1, Category, Transaction, Wallet } from '../types/finance';
+import { exportNativeTextFile } from '../utils/nativeAndroid';
 
 const safeInt = z.number().int().finite();
 const nonNegInt = safeInt.min(0);
@@ -230,7 +231,14 @@ export function buildTransactionsCsv(
   return includeBom ? `\uFEFF${content}` : content;
 }
 
-export function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+export async function triggerFileDownload(
+  filename: string,
+  content: string,
+  mimeType: string,
+): Promise<void> {
+  const handledNatively = await exportNativeTextFile(filename, content);
+  if (handledNatively) return;
+
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

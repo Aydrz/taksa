@@ -10,6 +10,11 @@ import {
 } from 'react';
 import { currentMonthLocal, currentTimeLocal, todayIsoLocal } from '../data/defaultSeeds';
 import { financeRepository } from '../data/indexedDbRepository';
+import {
+  registerNativeBackHandler,
+  requestPersistentLocalStorage,
+  syncNativeStatusBar,
+} from '../utils/nativeAndroid';
 import type {
   CreateCategoryInput,
   CreateDebtInput,
@@ -137,6 +142,7 @@ function applyThemeToDocument(pref: ThemePreference): void {
   if (meta) {
     meta.setAttribute('content', resolved === 'dark' ? '#000000' : '#fafafc');
   }
+  void syncNativeStatusBar(resolved);
 }
 
 export function TaksaProvider({ children }: { children: ReactNode }) {
@@ -245,8 +251,38 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   }, [loadBookData]);
 
   useEffect(() => {
+    void requestPersistentLocalStorage();
     void refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    const moreSubTabs: ActiveTab[] = ['wallets', 'recurring', 'goals', 'debts', 'settings'];
+    return registerNativeBackHandler(() => {
+      if (quickAddOpen) {
+        setQuickAddOpen(false);
+        setEditingTransaction(null);
+        return true;
+      }
+      if (bookSwitcherOpen) {
+        setBookSwitcherOpen(false);
+        return true;
+      }
+      const openDialog = document.querySelector('dialog.taksa-sheet[open]') as HTMLDialogElement | null;
+      if (openDialog) {
+        openDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+        return true;
+      }
+      if (moreSubTabs.includes(activeTab)) {
+        setActiveTab('more');
+        return true;
+      }
+      if (activeTab !== 'home') {
+        setActiveTab('home');
+        return true;
+      }
+      return false;
+    });
+  }, [activeTab, bookSwitcherOpen, quickAddOpen]);
 
   useEffect(() => {
     if (!settings || settings.theme !== 'system') return;

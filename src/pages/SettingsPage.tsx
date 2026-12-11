@@ -20,6 +20,7 @@ import { hashPin, isValidPinFormat, verifyPin } from '../data/pinCrypto';
 import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
 import type { BackupPayloadV1, CategoryType, ThemePreference } from '../types/finance';
+import { isNativeAndroid } from '../utils/nativeAndroid';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { AVAILABLE_ICON_NAMES, CategoryIcon } from '../components/ui/CategoryIcon';
@@ -59,33 +60,52 @@ export function SettingsPage() {
   const [pinNew, setPinNew] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
+  const exportCsvAction = useAsyncAction({ minDurationMs: 140 });
   const exportJsonAction = useAsyncAction({ minDurationMs: 180 });
   const restoreAction = useAsyncAction();
   const saveCategoryAction = useAsyncAction();
   const savePinAction = useAsyncAction();
   const categoryRowAction = useKeyedAsyncAction();
 
-  const handleExportCsv = () => {
-    const csv = buildTransactionsCsv(transactions, wallets, categories, true);
-    const slug = (activeBook?.name ?? 'taksa').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    triggerFileDownload(`taksa-${slug}-${selectedMonth}.csv`, csv, 'text/csv;charset=utf-8;');
-    notify('Berkas CSV berhasil diunduh.');
+  const handleExportCsv = async () => {
+    await exportCsvAction.run(async () => {
+      try {
+        const csv = buildTransactionsCsv(transactions, wallets, categories, true);
+        const slug = (activeBook?.name ?? 'taksa').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        await triggerFileDownload(`taksa-${slug}-${selectedMonth}.csv`, csv, 'text/csv;charset=utf-8;');
+        notify(isNativeAndroid() ? 'Berkas CSV siap disimpan atau dibagikan.' : 'Berkas CSV berhasil diunduh.');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Gagal mengekspor berkas CSV.');
+      }
+    });
   };
 
   const handlePrintPdf = () => {
+    if (isNativeAndroid()) {
+      notify('Gunakan Ekspor CSV atau Backup JSON untuk menyimpan laporan di perangkat Android.');
+      return;
+    }
     window.print();
   };
 
   const handleExportJson = async () => {
     await exportJsonAction.run(async () => {
-      const payload = await exportBackupPayload();
-      const json = JSON.stringify(payload, null, 2);
-      triggerFileDownload(
-        `taksa-backup-v1-${payload.exportedAt.slice(0, 10)}.json`,
-        json,
-        'application/json;charset=utf-8;',
-      );
-      notify('Cadangan JSON penuh berhasil diunduh.');
+      try {
+        const payload = await exportBackupPayload();
+        const json = JSON.stringify(payload, null, 2);
+        await triggerFileDownload(
+          `taksa-backup-v1-${payload.exportedAt.slice(0, 10)}.json`,
+          json,
+          'application/json;charset=utf-8;',
+        );
+        notify(
+          isNativeAndroid()
+            ? 'Cadangan JSON siap disimpan atau dibagikan.'
+            : 'Cadangan JSON penuh berhasil diunduh.',
+        );
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Gagal membuat cadangan JSON.');
+      }
     });
   };
 
@@ -233,14 +253,17 @@ export function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <button
+          <ActionButton
             type="button"
-            onClick={handleExportCsv}
-            className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink inline-flex items-center justify-center gap-2 hover:border-[#8538FD]"
+            variant="secondary"
+            loading={exportCsvAction.busy}
+            loadingLabel="Menyiapkan..."
+            onClick={() => void handleExportCsv()}
+            className="min-h-[48px] px-3.5 rounded-2xl text-xs"
           >
             <FileCsv size={17} weight="duotone" aria-hidden="true" />
             Ekspor CSV
-          </button>
+          </ActionButton>
           <button
             type="button"
             onClick={handlePrintPdf}
