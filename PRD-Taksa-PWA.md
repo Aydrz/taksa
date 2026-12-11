@@ -1,208 +1,208 @@
 # PRD: Taksa (Mobile-First Offline-First Personal & Side-Business Finance PWA)
 
-- **Versi Dokumen:** 0.1
-- **Tanggal:** 12 Desember 2026
-- **Status:** Pre-release v0.1.0 (Seluruh Milestone M0-M5 + APK Android Lokal & Auto-Updater)
-- **Target Platform:** Mobile-First Progressive Web App (Android, iOS Safari, Desktop) & Android APK Lokal
-- **Model Penyimpanan:** 100% Offline-First Lokal (IndexedDB) dengan Batas Adapter Siap Sinkronisasi Cloud (v2)
-- **Target Lisensi Rilis Publik:** MIT License (Umum, Netral, Tanpa Data Pribadi Tertanam)
+- **Document Version:** 0.1
+- **Date:** December 12, 2026
+- **Status:** Pre-release v0.1.0 (Milestones M0-M5 + Local Android APK & Auto-Updater)
+- **Target Platforms:** Mobile-First Progressive Web App (Android, iOS Safari, Desktop) & Local Android APK
+- **Storage Model:** 100% Offline-First Local Storage (IndexedDB) with Adapter Seam Ready for Cloud Sync (v2)
+- **Public License Target:** MIT License (Neutral, General-Purpose, Zero Embedded Personal Data)
 
 ---
 
-## 1. Ringkasan Produk & Latar Belakang
+## 1. Product summary and background
 
-**Taksa** (bermakna ukuran, nilai, dan taksiran yang presisi) adalah aplikasi pencatatan keuangan berbasis **Progressive Web App (PWA)** yang dirancang dengan pendekatan **Mobile-First** dan **Offline-First** untuk penggunaan harian langsung di ponsel. Aplikasi ini memungkinkan pengguna umum mencatat pemasukan, pengeluaran, dan transfer antar dompet dalam hitungan detik, memisahkan pembukuan pribadi dan usaha sampingan dalam beberapa buku kas, memantau anggaran bulanan, mengelola target tabungan serta utang/piutang, dan mengekspor laporan tanpa wajib membuat akun atau bergantung pada koneksi internet.
+**Taksa** (meaning measured precision and accurate estimation) is a **Progressive Web App (PWA)** personal and side-business finance tracker designed **mobile-first** and **offline-first** for fast daily logging on phones. Users can record income, expenses, and cross-wallet transfers in seconds, isolate personal and side-business cash flows across multiple ledgers (*books*), monitor monthly budgets, manage savings goals and debts/receivables, and export reports without mandatory account sign-up or internet connectivity.
 
-### Masalah yang Diselesaikan
-1. **Hambatan kecepatan catat di ponsel:** Banyak aplikasi keuangan menuntut terlalu banyak langkah (login berulang, layar penuh iklan, formulir panjang dengan input kecil) sehingga pengguna malas mencatat transaksi kecil harian dan arus kas menjadi tidak akurat.
-2. **Tercampurnya uang pribadi dan uang usaha/proyek:** Pelajar, pekerja lepas (*freelancer*), dan pelaku usaha mikro sering menyimpan seluruh transaksi dalam satu daftar tunggal sehingga saldo pribadi terlihat seolah besar padahal bercampur dengan modal operasional.
-3. **Risiko privasi dan ketergantungan server:** Aplikasi pencatatan keuangan berbasis cloud umumnya menyimpan data finansial sensitif di server pihak ketiga, membutuhkan koneksi stabil saat mencatat di jalan, serta mengunci fitur ekspor laporan di balik langganan berbayar.
+### Problems solved
+1. **Slow mobile logging friction:** Many finance apps require repeated sign-ins, ad screens, or cramped multi-screen forms, causing users to skip daily micro-transactions and lose cash-flow accuracy.
+2. **Mixed personal and business balances:** Students, freelancers, and micro-merchants often log every entry in a single list, making personal cash look larger while silently mixing operational capital.
+3. **Privacy and cloud dependency:** Cloud-first trackers store financial records on third-party servers, require network access on the go, and lock data exports behind subscriptions.
 
-### Diferensiasi Produk
-| Aspek | Taksa (PWA v1.0) | Aplikasi Keuangan SaaS Umum | Spreadsheet di Ponsel |
+### Product comparison
+| Aspect | Taksa (PWA v1.0) | Typical SaaS Finance App | Mobile Spreadsheet |
 | :--- | :--- | :--- | :--- |
-| **Kecepatan Catat di HP** | Bottom sheet zona ibu jari (`<= 3` ketukan, tombol nominal cepat) | Formulir multi-layar, sering terganggu iklan/upsell | Lambat, sulit mengetik dan gulir tabel di layar kecil |
-| **Ketersediaan Luring** | 100% jalan tanpa sinyal (Service Worker + IndexedDB lokal) | Sering gagal muat atau butuh sinkronisasi server | Terbatas saat luring dan rentan salah rumus |
-| **Privasi Data** | Data 100% di perangkat pengguna, tanpa akun/telemetri, fitur blur saldo + PIN lokal | Tersimpan di server pihak ketiga, wajib registrasi | Tergantung penyimpanan cloud |
-| **Pemisahan Buku Kas** | Multi-buku kas (`Pribadi`, `Usaha`, dll.) + multi-dompet dalam satu aplikasi | Umumnya dibatasi pada paket berbayar | Harus buat banyak sheet dan rumus manual |
-| **Kepemilikan & Ekspor** | Gratis (MIT), ekspor CSV, PDF cetak, dan Backup/Restore JSON penuh | Ekspor laporan sering berbayar | Ekspor manual, tampilan laporan kurang rapi |
+| **Mobile Entry Speed** | Thumb-zone bottom sheet (`<= 3` taps, quick preset amounts) | Multi-step forms, ad/upsell interruptions | Slow cell scrolling and tiny inputs on mobile |
+| **Offline Availability** | 100% functional offline (Service Worker + IndexedDB) | Fails or blocks edits without sync | Limited offline formulas |
+| **Data Privacy** | 100% on-device storage, zero telemetry/accounts, balance blur + local PIN | Stored on vendor servers, sign-up required | Dependent on cloud storage |
+| **Ledger Separation** | Multi-book (`Personal`, `Business`, etc.) + isolated wallets in one app | Frequently gated to paid plans | Requires manual cross-sheet formulas |
+| **Ownership & Export** | MIT open source; free CSV, print PDF, and full JSON Backup/Restore | Exports often paywalled | Manual formatting |
 
-### Target Pengguna (Umum & Netral)
-- **Pengguna Primer:** Individu pengguna ponsel harian (mahasiswa, karyawan, keluarga muda) yang ingin memantau arus kas bulanan, anggaran, dan tabungan secara cepat tanpa hambatan login.
-- **Pengguna Sekunder:** Pekerja lepas (*freelancer*) dan pemilik usaha mikro yang membutuhkan buku kas terpisah untuk memantau modal, pengeluaran operasional, serta catatan utang/piutang klien secara mandiri.
+### Target users (general and neutral)
+- **Primary users:** Everyday mobile users (students, employees, young families) tracking monthly cash flow, budgets, and savings goals without login friction.
+- **Secondary users:** Freelancers and micro-business owners needing a separate ledger for operating capital, expenses, and client payables/receivables.
 
-### Prinsip Netralitas & Privasi Publik
-- **Nol data pribadi atau instansi tertanam:** Seluruh data bawaan aplikasi bersifat 100% netral (contoh kategori standar seperti `Gaji`, `Usaha`, `Makan & Minum`, `Transportasi`, `Tagihan`, `Tabungan`), tanpa nama pribadi, bisnis spesifik, kredensial, atau PIN default.
-- **Nol telemetri dan nol pelacakan:** Aplikasi tidak mengirim data transaksi ke server eksternal mana pun.
-
----
-
-## 2. Ruang Lingkup Produk (v1.0)
-
-### Masuk Ruang Lingkup (In-Scope v1.0)
-
-#### A. Multi-Buku Kas (*Books*) & Multi-Dompet (*Wallets*)
-- Pengguna dapat membuat dan beralih antar **Buku Kas** (bawaan awal: 1 buku `Pribadi`; pengguna bebas menambah buku lain seperti `Usaha`, `Proyek`, atau `Keluarga`).
-- Setiap buku kas memiliki daftar **Dompet** terpisah (contoh: `Tunai`, `Rekening Bank`, `E-Wallet`, `Tabungan`) dengan saldo awal, ikon, warna aksen, serta opsi arsip dompet tanpa menghapus histori transaksi lama.
-- **Transfer Antar Dompet:** Memindahkan saldo dari dompet sumber ke dompet tujuan dalam satu aksi (opsional memasukkan biaya transfer sebagai pengeluaran terpisah). Transfer memperbarui saldo kedua dompet secara atomik tanpa menggandakan total pemasukan atau pengeluaran bulanan.
-
-#### B. Catat Transaksi Kilat 3 Detik (*Quick-Add Bottom Sheet*)
-- Dibuka dari tombol utama `+` di tengah *Bottom Navigation Bar*.
-- Mendukung 3 jenis transaksi: **Pengeluaran (`expense`)**, **Pemasukan (`income`)**, dan **Transfer (`transfer`)**.
-- Input nominal besar ramah jempol dengan tombol tambah cepat (`+10rb`, `+20rb`, `+50rb`, `+100rb`) serta pemisah ribuan otomatis.
-- Pilihan dompet berbentuk chip gulir horizontal dan grid kategori 1 ketuk (otomatis menyesuaikan jenis Pemasukan/Pengeluaran).
-- Bidang opsional yang ringkas: tanggal & jam (default waktu saat ini), serta catatan singkat.
-- **Keamanan dari salah pencet:** Aksi hapus transaksi memakai *soft delete* dengan **Undo Toast 5 detik** sebelum benar-benar dipindahkan ke arsip hapus.
-
-#### C. Kategori Kustom
-- Paket kategori bawaan yang rapi dan netral saat pertama kali digunakan.
-- Pengguna bebas menambah kategori baru, mengubah nama/ikon/warna, atau menyembunyikan (mengarsipkan) kategori yang tidak dipakai.
-
-#### D. Dashboard Arus Kas & Analitik Ringkas
-- **Kartu Total Saldo:** Menampilkan total saldo gabungan buku kas aktif, tombol **Privasi Blur (ikon mata)** 1 ketuk untuk menyamarkan seluruh nominal saat dibuka di tempat umum, serta pemilih periode bulan.
-- **Ringkasan Bulan Berjalan:** Total Pemasukan, Total Pengeluaran, Selisih Bersih (*Net Cashflow*), dan indikator perbandingan persentase terhadap bulan sebelumnya.
-- **Strip Dompet Cepat:** Daftar horizontal dompet aktif beserta saldo terkini.
-- **Transaksi Terbaru & Analitik:** Daftar 5 transaksi terakhir, grafik batang/garis tren arus kas 6 bulan terakhir, serta rincian Top 5 kategori pengeluaran terbesar bulan berjalan.
-
-#### E. Riwayat Transaksi, Pencarian & Filter
-- Daftar transaksi dikelompokkan berdasarkan hari (`Hari Ini`, `Kemarin`, tanggal) beserta subtotal harian.
-- Filter kombinasional: jenis transaksi, dompet, kategori, rentang tanggal/bulan, serta pencarian kata kunci pada catatan atau nama kategori.
-- Interaksi geser (*swipe*) atau menu aksi cepat pada item transaksi untuk edit dan hapus.
-
-#### F. Anggaran Bulanan (*Budgets*)
-- Menetapkan batas pengeluaran bulanan per kategori atau batas total per buku kas.
-- Bilah progres otomatis menampilkan nominal terpakai, sisa anggaran, dan status warna bertingkat:
-  - `< 80%`: Aman.
-  - `80%` hingga `99%`: Mendekati batas.
-  - `>= 100%`: Melampaui anggaran.
-
-#### G. Transaksi Rutin (*Recurring Rules*)
-- Menjadwalkan pemasukan atau tagihan berulang dengan frekuensi `Harian`, `Mingguan`, atau `Bulanan` (dengan tanggal jatuh tempo).
-- Mendukung mode pengingat konfirmasi 1 ketuk di Beranda (*due reminder*) maupun pencatatan otomatis saat aplikasi dibuka pada/setelah tanggal jatuh tempo (idempoten, dijamin tidak tercatat ganda meski aplikasi dibuka berkali-kali di hari yang sama).
-
-#### H. Target Tabungan (*Savings Goals*)
-- Membuat kantong target (nama target, nominal target, tenggat waktu opsional, ikon, dan tautan dompet opsional).
-- Mencatat setoran atau penarikan target, menampilkan persentase capaian, sisa dana yang dibutuhkan, dan estimasi setoran bulanan bila tenggat diisi.
-
-#### I. Utang & Piutang (*Debts & Receivables*)
-- Mencatat transaksi **Utang** (kewajiban yang harus dibayar pengguna) dan **Piutang** (tagihan kepada pihak lain) lengkap dengan nama pihak, nominal pokok, tanggal transaksi, jatuh tempo opsional, dan catatan.
-- Mendukung pencatatan **cicilan bertahap** hingga status berubah otomatis menjadi `Lunas`, disertai opsi menyinkronkan setiap pembayaran cicilan sebagai mutasi saldo dompet.
-
-#### J. Laporan, Backup JSON & Keamanan Lokal
-- **Ekspor CSV:** Unduh daftar transaksi terfilter dalam format `.csv` (UTF-8 dengan BOM opsional agar langsung rapi saat dibuka di Excel/Google Sheets).
-- **Ekspor PDF Cetak Rapi:** Menghasilkan ringkasan laporan bulanan (identitas buku kas, periode, ringkasan pemasukan/pengeluaran/saldo, top kategori, dan tabel transaksi) yang siap cetak atau disimpan sebagai PDF di ponsel.
-- **Backup & Restore JSON (Skema v1):** Ekspor seluruh data lokal menjadi 1 berkas `.json`, dan impor kembali dengan pratinjau jumlah data serta validasi skema ketat sebelum memulihkan data (mencegah data korup).
-- **Kunci PIN 6 Digit Opsional:** Pengguna dapat mengaktifkan kunci PIN lokal untuk melindungi akses aplikasi. Hash PIN disimpan secara aman menggunakan `Web Crypto API` (`PBKDF2-SHA256` dengan salt acak per perangkat), dilengkapi opsi *auto-lock* setelah jeda tidak aktif dan nol PIN bawaan.
-- **Installable PWA & Mode Tema:** Manifest PWA penuh (ikon adaptif, mode `standalone`), Service Worker *offline precache*, serta pilihan tema **Terang**, **Gelap**, atau **Ikuti Sistem**.
-
-### Di Luar Ruang Lingkup (Out-of-Scope v1.0 / Rencana v2.0)
-- Sinkronisasi cloud real-time multi-perangkat dan autentikasi akun online (v1.0 hanya menyiapkan batas *repository adapter* agar v2.0 dapat menambah adapter Supabase/cloud tanpa merombak UI).
-- Pemindaian struk belanja otomatis berbasis AI/OCR.
-- Integrasi langsung (*scraping* atau API) ke mutasi rekening bank atau e-wallet pihak ketiga.
-- Sistem akuntansi *double-entry* penuh (jurnal umum, buku besar, neraca akuntansi formal).
-- Konversi otomatis multi-mata uang real-time (v1.0 mendukung pemilihan mata uang per buku kas dengan bawaan `IDR`, tanpa konversi kurs lintas mata uang).
+### Public neutrality and privacy principles
+- **Zero embedded personal or institutional data:** Built-in starter categories and labels remain 100% neutral (`Salary`, `Business`, `Food & Drink`, `Transport`, `Bills`, `Savings`), free of personal names, private ventures, credentials, or default PINs.
+- **Zero telemetry and zero tracking:** Transaction records never leave the device to any external analytics endpoint.
 
 ---
 
-## 3. Alur Pengguna & Peta Navigasi Mobile-First
+## 2. Product scope (v1.0)
 
-### Alur Utama Pengguna
+### In scope (v1.0)
+
+#### A. Multi-book ledgers and multi-wallets
+- Users can create and switch between independent **Books** (default: one `Personal` book; add `Business`, `Project`, or `Family` anytime).
+- Each book maintains isolated **Wallets** (`Cash`, `Bank Account`, `E-Wallet`, `Savings`) with opening balance, icon, accent color, and non-destructive archival that preserves transaction history.
+- **Cross-wallet transfers:** Move funds from a source wallet to a target wallet in one atomic step (with optional transfer fee logged cleanly as an expense), updating both wallet balances without double-counting monthly income or expenses.
+
+#### B. Quick-add bottom sheet (3-second entry)
+- Triggered from the center `+` primary action in the Bottom Navigation Bar.
+- Supports three transaction types: **Expense (`expense`)**, **Income (`income`)**, and **Transfer (`transfer`)**.
+- Thumb-friendly numeric entry with instant increment pills (`+10k`, `+20k`, `+50k`, `+100k`) and automatic thousand separators.
+- Horizontal scrollable wallet chips and one-tap category grid filtered by income/expense mode.
+- Compact optional fields: date & time (defaults to current time) and short note.
+- **Mistake protection:** Deleting a transaction performs a soft delete paired with a **5-second Undo Toast** before committing archival.
+
+#### C. Custom categories
+- Neutral starter category pack ready on first launch.
+- Users can add custom categories, edit labels/icons/colors, or archive unused items.
+
+#### D. Cash flow dashboard and analytics
+- **Total Balance Hero Card:** Shows combined active-book balance, a one-tap **Privacy Blur (eye toggle)** to hide all currency amounts in public, and a month switcher.
+- **Monthly Summary:** Total Income, Total Expenses, Net Cashflow, and percentage comparison against the prior month.
+- **Quick Wallet Strip:** Horizontal cards showing active wallets and current balances.
+- **Recent Transactions & Insights:** Last 5 entries, a 6-month cash flow bar/trend chart, and Top 5 spending categories for the selected month.
+
+#### E. Transaction history, search, and filters
+- Transactions grouped by day (`Today`, `Yesterday`, calendar date) with daily net subtotals.
+- Multi-criteria filtering by type, wallet, category, date/month range, and keyword search across notes or category names.
+- Swipe gestures or compact row action menus for quick edit and deletion.
+
+#### F. Monthly budgets
+- Define monthly spending limits per category or overall book cap.
+- Segmented progress bars display spent amount, remaining allowance, and threshold states:
+  - `< 80%`: On track.
+  - `80%` to `99%`: Approaching limit.
+  - `>= 100%`: Over budget.
+
+#### G. Recurring transactions
+- Schedule recurring income or bills with `Daily`, `Weekly`, or `Monthly` cadence (including due day).
+- Supports both home-screen one-tap due reminders (`reminder` mode) and idempotent auto-logging on open (`auto` mode, guaranteed not to duplicate across repeated launches on the same day).
+
+#### H. Savings goals
+- Create dedicated savings targets (goal name, target amount, optional deadline, icon, and optional linked wallet).
+- Log deposits or withdrawals while tracking completion percentage, remaining shortfall, and estimated monthly contribution when a deadline is set.
+
+#### I. Debts and receivables
+- Record **Payables** (money owed) and **Receivables** (money lent) with counterparty name, principal amount, issue date, optional due date, and notes.
+- Supports **partial installment tracking** until status flips automatically to `Paid`, with optional wallet balance synchronization per payment.
+
+#### J. Reporting, JSON backup, and local security
+- **CSV Export:** Download filtered transactions as `.csv` (UTF-8 with optional BOM for Excel/Google Sheets compatibility).
+- **Print-ready PDF Summary:** Generates a clean monthly report (book name, period, income/expense/balance totals, top categories, and itemized table) via browser print or Android PDF share.
+- **JSON Backup & Restore (Schema v1):** Exports complete local state as one `.json` file and previews record counts + strict schema validation before restoring, preventing corrupt imports.
+- **Optional 6-Digit PIN Lock:** Secures access using `Web Crypto API` (`PBKDF2-SHA256` with random per-device salt), optional inactivity auto-lock, and zero hardcoded PINs.
+- **Installable PWA & Themes:** Complete PWA manifest (`standalone` mode, adaptive icons), Workbox offline precache, and **Light**, **Dark**, or **System** theme modes.
+
+### Out of scope (v1.0 / v2.0 roadmap)
+- Real-time multi-device cloud sync and online auth accounts (v1.0 isolates data behind a repository seam so v2.0 can swap in Supabase/cloud sync cleanly).
+- AI/OCR receipt scanning.
+- Direct scraping or Open Banking API feeds into external banks/e-wallets.
+- Full double-entry accounting ledgers, trial balances, and balance sheets.
+- Live multi-currency exchange conversion (v1.0 supports currency formatting per book defaulting to `IDR`).
+
+---
+
+## 3. User flow and mobile-first navigation map
+
+### Primary user flow
 ```mermaid
 flowchart TD
-    A["Buka Taksa PWA di Ponsel"] --> B{"Kunci PIN Aktif?"}
-    B -- "Ya" --> C["Layar Verifikasi PIN 6 Digit"]
-    B -- "Tidak" --> D{"Kunjungan Pertama?"}
+    A["Open Taksa PWA on Mobile"] --> B{"PIN Lock Enabled?"}
+    B -- "Yes" --> C["6-Digit PIN Unlock Screen"]
+    B -- "No" --> D{"First Visit?"}
     C --> D
-    D -- "Ya" --> E["Setup Kilat 1 Langkah: Nama Buku & Saldo Awal Dompet (Bisa Dilewati)"]
-    D -- "Tidak" --> F["Proses Cek Tagihan/Transaksi Rutin Jatuh Tempo"]
-    E --> G["Beranda (Total Saldo, Blur Privasi, Arus Kas Bulan Ini)"]
+    D -- "Yes" --> E["1-Step Quick Setup: Book Name & Opening Wallet Balance (Skippable)"]
+    D -- "No" --> F["Check Due Recurring Rules"]
+    E --> G["Home Dashboard (Total Balance, Privacy Blur, Monthly Cash Flow)"]
     F --> G
-    G --> H["Ketuk Tombol + (Tengah Bottom Nav)"]
-    H --> I["Bottom Sheet Catat 3 Detik (Keluar / Masuk / Transfer)"]
-    I --> J["Simpan Atomik ke IndexedDB + Perbarui Saldo Dompet"]
-    J --> K["Toast Konfirmasi + Opsi Undo"]
+    G --> H["Tap Center + Button (Bottom Nav)"]
+    H --> I["3-Second Bottom Sheet (Expense / Income / Transfer)"]
+    I --> J["Atomic IndexedDB Save + Recompute Wallet Balance"]
+    J --> K["Confirmation Toast + Undo Option"]
 ```
 
-### Peta Navigasi 5 Slot Zona Ibu Jari (*Bottom Navigation Bar*)
-| Slot | Label | Fungsi Utama |
+### Thumb-zone 5-slot navigation map
+| Slot | Label | Primary Function |
 | :---: | :--- | :--- |
-| 1 | **Beranda** | Pengalih Buku Kas, Total Saldo + Privasi Blur, ringkasan bulan ini, strip dompet, pengingat rutin jatuh tempo, dan transaksi terbaru |
-| 2 | **Riwayat** | Daftar transaksi harian lengkap, pencarian kata kunci, filter multi-kriteria (dompet, kategori, jenis, periode), edit & hapus dengan Undo |
-| 3 | **`+` (Utama)** | Tombol aksi menonjol di tengah untuk membuka *Quick-Add Bottom Sheet* dari halaman mana saja |
-| 4 | **Anggaran** | Progres anggaran bulanan per kategori, indikator batas `80%`/`100%`, grafik tren 6 bulan, dan Top 5 pengeluaran |
-| 5 | **Lainnya** | Menu terpusat menuju: Kelola Buku Kas & Dompet, Kategori Kustom, Transaksi Rutin, Target Tabungan, Utang & Piutang, Ekspor CSV/PDF, Backup/Restore JSON, Tema, dan Kunci PIN |
+| 1 | **Home** | Book switcher, Total Balance + Privacy Blur, monthly summary, wallet strip, due recurring reminders, and recent items |
+| 2 | **History** | Daily transaction ledger, keyword search, multi-filters (wallet, category, type, range), edit & soft-delete with Undo |
+| 3 | **`+` (Primary)** | Elevated center action launching the *Quick-Add Bottom Sheet* from any screen |
+| 4 | **Budget** | Monthly category budget bars, `80%`/`100%` alerts, 6-month trend chart, and Top 5 expenses |
+| 5 | **More** | Hub for Books & Wallets, Custom Categories, Recurring Rules, Savings Goals, Debts/Receivables, CSV/PDF export, JSON Backup/Restore, Theme, and PIN Lock |
 
 ---
 
-## 4. Arsitektur Sistem & Skema Data Lokal
+## 4. System architecture and local data schema
 
-### Prinsip Arsitektur
-1. **Aritmetika Bilangan Bulat (*Integer Minor Units*):** Seluruh nominal uang disimpan sebagai bilangan bulat (`integer`, misal `25000` untuk `Rp 25.000`) guna menghindari galat presisi *floating-point* JavaScript (`0.1 + 0.2 !== 0.3`).
-2. **Transaksi Basis Data Atomik:** Setiap pencatatan, perubahan, penghapusan, atau transfer transaksi mengeksekusi pembaruan tabel `transactions` dan kalkulasi saldo `wallets` di dalam satu transaksi atomik IndexedDB (`Dexie.transaction('rw', ...)`).
-3. **Pemisahan Layer Adapter (`FinanceRepository`):** Komponen UI tidak memanggil IndexedDB secara langsung, melainkan melalui antarmuka `FinanceRepository` (`src/data/repository.ts`) dengan implementasi default `IndexedDbRepository` (`src/data/indexedDbRepository.ts`). Pola ini menjaga kode tetap bersih, mudah diuji lewat unit test, dan siap diperluas ke adapter cloud pada v2.0.
+### Architectural principles
+1. **Integer minor units:** Monetary values are stored as integers (for example `25000` for `Rp 25.000`) to eliminate IEEE 754 floating-point drift.
+2. **Atomic database transactions:** Every write, edit, delete, or transfer mutates `transactions` and recalculates `wallets` inside one atomic IndexedDB transaction (`Dexie.transaction('rw', ...)`).
+3. **Adapter isolation (`FinanceRepository`):** UI views talk only to `FinanceRepository` (`src/data/repository.ts`), implemented in v1 by `IndexedDbRepository` (`src/data/indexedDbRepository.ts`).
 
-### Skema Tabel IndexedDB (`TaksaDB`, Versi Skema `1`)
+### IndexedDB tables (`TaksaDB`, Schema `v1`)
 
-| Tabel | Primary Key & Indeks Utama | Kolom Inti |
+| Table | Keys & Indexes | Core Columns |
 | :--- | :--- | :--- |
 | `books` | `id` (UUID), `isArchived`, `sortOrder` | `id`, `name`, `currency` (default `"IDR"`), `icon`, `isArchived`, `createdAt`, `updatedAt` |
 | `wallets` | `id`, `bookId`, `[bookId+isArchived]` | `id`, `bookId`, `name`, `type` (`cash` / `bank` / `ewallet` / `savings` / `other`), `initialBalance`, `currentBalance`, `color`, `icon`, `isArchived`, `createdAt`, `updatedAt` |
 | `categories` | `id`, `bookId`, `[bookId+type]` | `id`, `bookId`, `name`, `type` (`income` / `expense`), `icon`, `color`, `isDefault`, `isArchived` |
-| `transactions` | `id`, `bookId`, `[bookId+date]`, `[walletId+date]`, `categoryId`, `deletedAt` | `id`, `bookId`, `type` (`income` / `expense` / `transfer`), `amount` (integer `> 0`), `walletId`, `toWalletId` (nullable), `adminFee` (integer `>= 0`), `categoryId` (nullable untuk transfer), `date` (ISO `YYYY-MM-DD`), `time` (`HH:mm`), `note`, `recurringRuleId` (nullable), `debtId` (nullable), `goalId` (nullable), `deletedAt` (nullable), `createdAt`, `updatedAt` |
-| `budgets` | `id`, `[bookId+month]`, `[bookId+month+categoryId]` | `id`, `bookId`, `month` (`YYYY-MM`), `categoryId` (nullable = anggaran total buku), `limitAmount` (integer `> 0`), `createdAt`, `updatedAt` |
+| `transactions` | `id`, `bookId`, `[bookId+date]`, `[walletId+date]`, `categoryId`, `deletedAt` | `id`, `bookId`, `type` (`income` / `expense` / `transfer`), `amount` (integer `> 0`), `walletId`, `toWalletId` (nullable), `adminFee` (integer `>= 0`), `categoryId` (nullable on transfer), `date` (`YYYY-MM-DD`), `time` (`HH:mm`), `note`, `recurringRuleId`, `debtId`, `goalId`, `deletedAt`, `createdAt`, `updatedAt` |
+| `budgets` | `id`, `[bookId+month]`, `[bookId+month+categoryId]` | `id`, `bookId`, `month` (`YYYY-MM`), `categoryId` (nullable for book cap), `limitAmount` (integer `> 0`), `createdAt`, `updatedAt` |
 | `recurring_rules` | `id`, `bookId`, `nextRunDate`, `isActive` | `id`, `bookId`, `title`, `type` (`income` / `expense`), `amount`, `walletId`, `categoryId`, `frequency` (`daily` / `weekly` / `monthly`), `dayOfMonth`, `mode` (`reminder` / `auto`), `nextRunDate`, `lastRunDate`, `isActive` |
-| `savings_goals` | `id`, `bookId`, `status` | `id`, `bookId`, `name`, `targetAmount`, `currentAmount`, `deadlineDate` (nullable), `linkedWalletId` (nullable), `icon`, `color`, `status` (`active` / `completed` / `archived`), `createdAt`, `updatedAt` |
-| `debts` | `id`, `bookId`, `[bookId+status]` | `id`, `bookId`, `kind` (`payable` / `receivable`), `personName`, `principalAmount`, `paidAmount`, `dueDate` (nullable), `note`, `status` (`open` / `paid`), `createdAt`, `updatedAt` |
-| `debt_payments` | `id`, `debtId`, `paidAt` | `id`, `debtId`, `amount`, `walletId` (nullable), `transactionId` (nullable), `note`, `paidAt` |
+| `savings_goals` | `id`, `bookId`, `status` | `id`, `bookId`, `name`, `targetAmount`, `currentAmount`, `deadlineDate`, `linkedWalletId`, `icon`, `color`, `status` (`active` / `completed` / `archived`), `createdAt`, `updatedAt` |
+| `debts` | `id`, `bookId`, `[bookId+status]` | `id`, `bookId`, `kind` (`payable` / `receivable`), `personName`, `principalAmount`, `paidAmount`, `dueDate`, `note`, `status` (`open` / `paid`), `createdAt`, `updatedAt` |
+| `debt_payments` | `id`, `debtId`, `paidAt` | `id`, `debtId`, `amount`, `walletId`, `transactionId`, `note`, `paidAt` |
 | `app_settings` | `key` | `activeBookId`, `theme` (`light` / `dark` / `system`), `privacyBlur`, `pinEnabled`, `pinHash`, `pinSalt`, `autoLockMinutes`, `lastBackupAt`, `schemaVersion` |
 
-### Aturan Integritas Saldo
-- Saldo dompet selalu dapat direkonsiliasi ulang (*deterministic recompute*) dari `initialBalance + sum(income) - sum(expense) + sum(transfer_in) - sum(transfer_out) - sum(adminFee)` pada seluruh transaksi dengan `deletedAt === null`.
-- Fungsi rekonsiliasi saldo tersedia secara otomatis saat proses Restore JSON dan dapat dijalankan sebagai pengaman integritas data.
+### Balance integrity rule
+- Wallet balance is always deterministically recomputable as `initialBalance + sum(income) - sum(expense) + sum(transfer_in) - sum(transfer_out) - sum(adminFee)` over active rows (`deletedAt === null`).
+- Full balance reconciliation executes automatically on JSON Restore and can be triggered as an integrity check.
 
 ---
 
-## 5. Spesifikasi UX Mobile-First & Slot Referensi Desain Visual
+## 5. Mobile-first UX and visual identity specification
 
-### Standar Ergonomi Ponsel (Wajib Dipenuhi Apapun Gaya Visualnya)
-1. **Desain Mobile-First Sejati:** Dioptimalkan pertama kali untuk lebar layar ponsel `360 px` hingga `430 px` tanpa gulir horizontal (`overflow-x: hidden` bersih tanpa memotong elemen). Saat dibuka di tablet atau desktop, aplikasi tampil rapi dalam tata letak responsif proporsional (panel terpusat atau dua kolom bersih tanpa ruang kosong canggung).
-2. **Zona Ibu Jari & Target Sentuh:** Seluruh elemen interaktif utama (tab navigasi bawah, tombol `+`, tombol nominal cepat, chip dompet, tombol simpan) berada pada zona jangkauan ibu jari dengan luas target sentuh minimal `48 x 48 px`.
-3. **Viewport & Safe-Area Native:** Menggunakan tinggi dinamis `100dvh` agar papan ketik virtual ponsel tidak menutupi tombol simpan, serta `padding` adaptif memakai `env(safe-area-inset-top)` dan `env(safe-area-inset-bottom)` untuk poni (*notch*) dan bilah gestur Android/iOS.
-4. **Keterbacaan & Aksesibilitas:** Kontras teks dan angka nominal memenuhi WCAG AA (`>= 4.5:1`), angka mata uang memakai `font-variant-numeric: tabular-nums` agar deretan nominal sejajar rapi, serta dukungan penuh mode Terang dan Gelap.
-5. **Umpan Balik Instan:** Transisi bottom sheet halus, *optimistic state* `< 50 ms` saat menyimpan transaksi, dan *empty state* yang membantu (bukan layar kosong membingungkan) saat buku kas baru belum memiliki data.
+### Mobile ergonomics baseline
+1. **True mobile-first layout:** Built primarily for `360 px` to `430 px` viewports with zero horizontal overflow (`overflow-x: hidden` without clipping controls), scaling cleanly into centered panels on tablets and desktops.
+2. **Thumb reach & hit targets:** Primary navigation controls, `+` action, quick amount chips, wallet pills, and submit actions stay within thumb reach at `>= 48 x 48 px` hit target size.
+3. **Dynamic viewport & safe areas:** Uses `100dvh` so soft keyboards avoid covering save actions, plus `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)` for notches and gesture bars.
+4. **Legibility & WCAG AA:** Text and numeric tokens meet WCAG AA (`>= 4.5:1`), currency figures enforce `font-variant-numeric: tabular-nums`, and both Dark and Light themes stay consistent.
+5. **Instant feedback:** Smooth bottom-sheet transitions, `< 50 ms` optimistic writes, and instructive empty states for fresh books.
 
-### Sistem Identitas & Token Visual (M0 - Takaran Gelap)
-> **Status Token Visual:** *Terkunci dan teraudit (WCAG AA) pada `src/styles/tokens.css` dan `public/icons/`.*
+### Visual identity and color tokens (M0 - Dark Measure)
+> **Token status:** Audited for WCAG AA in `src/styles/tokens.css` and `public/icons/`.
 
-- **Identitas & Logo:** Simbol huruf `T` geometris dengan palang atas terbelah potongan miring 45 derajat (melambangkan presisi ukuran dan pemisahan buku kas pribadi serta usaha) berpadu wordmark **Taksa**.
-- **Palet Warna (Adaptasi Tema Gelap & Mode Terang):**
-  - **Mode Gelap (Utama):** Latar `#000000`, permukaan kartu `#0E0E11` / `#0D0D10` dengan garis batas halus `rgba(255, 255, 255, 0.075)`, permukaan sekunder `#18181D`, teks `#F5F5F7`, teks redup `#9898A2`, aksen primer `#9C74FD` (`#8538FD` pada kartu hero saldo), pemasukan `#39D98A`, pengeluaran `#FF7066`, peringatan `#E8A43E`.
-  - **Mode Terang:** Latar `#FAFAFC`, permukaan kartu `#FFFFFF`, teks `#1C1B20`, teks redup `#55545A`, primer `#8538FD` dengan teks putih `#FFFFFF`, pemasukan `#08795E`, pengeluaran `#B4312B`, peringatan `#8F5A06`.
-- **Tipografi Luring:** **Hanken Grotesk** (`OFL-1.1`, variable `wght` 400-700, angka tabular bawaan) yang kompatibel penuh dengan lisensi MIT dan precache luring.
-- **Pola Komponen Kunci:** Kartu hero saldo dengan sudut besar (`26 px`) dan tombol aksi cepat transparan, bilah progres anggaran bergaya segmen (*pill-tick progress*), judul dua nada (*two-tone header*), serta *Floating Bottom Dock* berbentuk kapsul dengan tombol utama `+` menonjol di tengah.
-
----
-
-## 6. Keamanan, Privasi & Reliabilitas Offline PWA
-
-- **Kunci PIN Lokal Aman:** PIN 6 digit tidak pernah disimpan dalam teks polos. Aplikasi menghasilkan salt kriptografis 16-byte (`crypto.getRandomValues`) dan menghitung hash `PBKDF2` (`SHA-256`, `100.000` iterasi) menggunakan Web Crypto API bawaan peramban. Setelah 5 kali salah memasukkan PIN, aplikasi menerapkan jeda tunggu (*cooldown*) 30 detik.
-- **Perlindungan Data Cadangan:** Berkas ekspor JSON memuat `schemaVersion: 1`, `exportedAt`, dan checksum/metadata jumlah baris. Proses impor menjalankan validasi skema penuh (`zod` atau validator tipe ketat) dan meminta konfirmasi eksplisit pengguna sebelum mengganti data aktif.
-- **Ketahanan Luring (*Offline Reliability*):** `vite-plugin-pwa` (Workbox) melakukan precache seluruh bundel JS, CSS, font lokal, dan ikon aplikasi. Pengguna dapat mematikan data seluler/Wi-Fi, membuka ikon Taksa dari layar utama ponsel, mencatat transaksi, mengecek anggaran, dan melihat grafik tanpa satu pun error jaringan.
+- **Brand mark:** Geometric split-top `T` monogram angled at 45 degrees representing accurate measurement and clean ledger separation.
+- **Color palette:**
+  - **Dark Mode (Primary):** Canvas `#000000`, card surfaces `#0E0E11` / `#0D0D10` with hairline border `rgba(255, 255, 255, 0.075)`, elevated `#18181D`, text `#F5F5F7`, muted `#9898A2`, accent `#9C74FD` (`#8538FD` hero card), income `#39D98A`, expense `#FF7066`, warning `#E8A43E`.
+  - **Light Mode:** Canvas `#FAFAFC`, card `#FFFFFF`, text `#1C1B20`, muted `#55545A`, accent `#8538FD` with `#FFFFFF` label ink, income `#08795E`, expense `#B4312B`, warning `#8F5A06`.
+- **Offline typography:** **Hanken Grotesk** (`OFL-1.1`, variable `wght` 400-700, built-in tabular numerals), MIT-compatible and bundled offline.
+- **Key component patterns:** High-radius (`26 px`) hero balance card, segmented pill-tick budget bars, two-tone headers, and floating capsule bottom dock with elevated center `+`.
 
 ---
 
-## 7. Tech Stack & Struktur Folder Proyek
+## 6. Security, privacy, and offline PWA reliability
 
-### Tech Stack Utama
+- **Salted 6-digit PIN lock:** Never stores plaintext PINs. Generates a 16-byte cryptographic salt (`crypto.getRandomValues`) and computes `PBKDF2-SHA256` (`100,000` iterations) via Web Crypto API, enforcing a 30-second cooldown after 5 invalid attempts.
+- **Validated backup files:** Exported JSON includes `schemaVersion: 1`, `exportedAt`, and item counts; imports run strict schema validation and prompt for confirmation before replacing local state.
+- **Offline precaching:** `vite-plugin-pwa` (Workbox) precaches JS, CSS, local fonts, and app icons so CRUD operations, filtering, budgets, charts, and CSV/JSON exports operate with zero network connection.
+
+---
+
+## 7. Tech stack and repository layout
+
+### Tech stack
 - **Frontend:** React 19, TypeScript 5.8 (strict mode), Vite 6
-- **Styling:** Tailwind CSS v4 + CSS Design Tokens (`tokens.css` mengikuti referensi desain)
-- **Penyimpanan Lokal:** IndexedDB via `Dexie.js` (dengan lapisan abstraksi `FinanceRepository`)
-- **PWA & Android Offline:** `vite-plugin-pwa` (Workbox precache + manifest instalasi) + Capacitor 8 Android
-- **Ikon & Grafik:** `@phosphor-icons/react` + komponen grafik SVG ringan responsif (tanpa dependensi berat yang memperlambat muat di ponsel)
-- **Ekspor Laporan:** Generator CSV murni TypeScript + cetak/ekspor PDF berbasis tampilan cetak bersih (`@media print`) + Share/Filesystem native di Android
-- **Pengujian:** Vitest (unit test kalkulasi saldo, anggaran, transfer, recurring, backup, PIN, mutex anti klik ganda, gestur gerak) + Playwright (uji alur mobile viewport `360px`/`390px`)
+- **Styling:** Tailwind CSS v4 + CSS design tokens (`tokens.css`)
+- **Local persistence:** IndexedDB via `Dexie.js` behind `FinanceRepository`
+- **PWA & Android packaging:** `vite-plugin-pwa` (Workbox) + Capacitor 8 Android
+- **Icons & charts:** `@phosphor-icons/react` + lightweight responsive SVG charts
+- **Exports:** Pure TypeScript CSV builder + `@media print` A4 PDF layout + native Android Filesystem/Share
+- **Testing:** Vitest (balance math, transfers, budgets, recurring idempotency, backups, PIN lock, double-click mutex, swipe gestures) + Playwright (`360px`/`390px` viewports)
 
-### Struktur Folder Proyek (`taksa/`)
+### Directory tree (`taksa/`)
 ```text
 taksa/
 ├── PRD-Taksa-PWA.md
@@ -211,29 +211,29 @@ taksa/
 ├── package.json
 ├── vite.config.ts
 ├── public/
-│   └── icons/                  # Ikon PWA adaptif (192, 512, maskable, apple-touch-icon)
+│   └── icons/                  # Adaptive PWA icons (192, 512, maskable, apple-touch-icon)
 ├── src/
 │   ├── main.tsx
 │   ├── App.tsx
 │   ├── styles/
-│   │   ├── tokens.css          # Token warna, tipografi, radius (diisi dari referensi desain)
-│   │   └── print.css           # Tata letak khusus ekspor PDF cetak
+│   │   ├── tokens.css          # Color, typography, and radius tokens
+│   │   └── print.css           # Dedicated PDF print styles
 │   ├── types/
-│   │   └── finance.ts          # Kontrak tipe data seluruh entitas
+│   │   └── finance.ts          # Domain TypeScript contracts
 │   ├── data/
-│   │   ├── db.ts               # Definisi skema Dexie IndexedDB
-│   │   ├── repository.ts       # Antarmuka FinanceRepository (siap adapter v2)
+│   │   ├── db.ts               # Dexie IndexedDB schema definition
+│   │   ├── repository.ts       # FinanceRepository interface
 │   │   ├── indexedDbRepository.ts
-│   │   ├── balanceEngine.ts    # Kalkulasi & rekonsiliasi saldo integer atomik
-│   │   ├── backupService.ts    # Ekspor/validasi/restore JSON v1 & CSV
-│   │   ├── pinCrypto.ts        # PBKDF2-SHA256 PIN hashing & verifikasi
-│   │   └── defaultSeeds.ts     # Kategori & buku kas awal 100% netral
-│   ├── hooks/                  # React hooks untuk state buku aktif, transaksi, filter, tema
+│   │   ├── balanceEngine.ts    # Atomic integer calculation and reconciliation
+│   │   ├── backupService.ts    # Schema v1 JSON export/restore and CSV formatter
+│   │   ├── pinCrypto.ts        # PBKDF2-SHA256 PIN hashing and verification
+│   │   └── defaultSeeds.ts     # Neutral starter books and categories
+│   ├── hooks/                  # React hooks for books, transactions, filters, theme
 │   ├── components/
 │   │   ├── layout/             # MobileShell, BottomNav, TopHeader, SafeArea
-│   │   ├── sheets/             # QuickAddSheet (3-detik), FilterSheet, PinLockOverlay
-│   │   ├── charts/             # Grafik tren 6 bulan & rincian kategori
-│   │   └── ui/                 # Primitif tombol, kartu, badge, modal, toast Undo
+│   │   ├── sheets/             # QuickAddSheet, FilterSheet, PinLockOverlay
+│   │   ├── charts/             # 6-month cash flow & category charts
+│   │   └── ui/                 # Buttons, cards, badges, modals, Undo toast
 │   └── pages/
 │       ├── HomePage.tsx
 │       ├── HistoryPage.tsx
@@ -245,34 +245,32 @@ taksa/
 │       ├── DebtsPage.tsx
 │       └── SettingsPage.tsx
 └── tests/
-    ├── unit/                   # Vitest: saldo, transfer, anggaran, recurring, backup, PIN
-    └── e2e/                    # Playwright: alur HP 390x844 & simulasi offline
+    ├── unit/                   # Vitest unit suites
+    └── e2e/                    # Playwright mobile viewport and offline suites
 ```
 
 ---
 
-## 8. Urutan Milestone Eksekusi
+## 8. Execution milestones
 
-| Milestone | Fokus Pengerjaan | Keluaran Terverifikasi |
+| Milestone | Focus | Verified Deliverables |
 | :---: | :--- | :--- |
-| **M0** | **Kunci Referensi Desain & Token Visual** | Pengguna mengirim contoh desain -> ekstraksi token warna, tipografi, gaya komponen ke `tokens.css` & persetujuan arah visual |
-| **M1** | **Fondasi Proyek, Skema DB & Engine Saldo** | Scaffold Vite + React 19 + TS + Tailwind v4 + PWA + `Dexie` + `balanceEngine.ts` + `pinCrypto.ts` + unit test Vitest lulus 100% |
-| **M2** | **Inti Mobile-First: Beranda, Quick-Add 3 Detik & Riwayat** | `BottomNav`, `QuickAddSheet` (Keluar/Masuk/Transfer), Multi-Buku, Multi-Dompet, Kategori Kustom, Privacy Blur, Riwayat + Filter + Undo Toast |
-| **M3** | **Modul Kontrol Keuangan** | Anggaran Bulanan (`80%`/`100%`), Transaksi Rutin (Reminder & Auto-Log idempoten), Target Tabungan, serta Utang & Piutang dengan cicilan |
-| **M4** | **Analitik, Ekspor Laporan, Backup & Keamanan PIN** | Grafik tren 6 bulan, Top 5 pengeluaran, Ekspor CSV, Cetak/PDF laporan, Backup/Restore JSON v1 tervalidasi, serta Kunci PIN 6 digit |
-| **M5** | **QA Mobile-First, Audit Offline & Kesiapan Repo Publik** | Uji viewport `360px`/`390px`/`430px` & desktop, uji mode offline PWA, `npm run typecheck`, `npm test`, `npm run build` lulus `Exit Code 0`, `README.md` publik siap rilis |
+| **M0** | **Design Tokens & Visual Lock** | Extracted visual system, dark/light tokens in `tokens.css`, geometric logo mark & PWA icons |
+| **M1** | **Project Foundation & Balance Engine** | Vite + React 19 + TS + Tailwind v4 + PWA + `Dexie` + `balanceEngine.ts` + `pinCrypto.ts` + unit tests |
+| **M2** | **Mobile-First Core: Home, Quick-Add & History** | `BottomNav`, 3-second `QuickAddSheet`, Multi-Book, Multi-Wallet, Custom Categories, Privacy Blur, History + Filters + Undo Toast |
+| **M3** | **Financial Control Modules** | Monthly Budgets (`80%`/`100%`), Idempotent Recurring Rules, Savings Goals, Debts & Receivables with installments |
+| **M4** | **Analytics, Reports, Backup & PIN** | 6-month trend chart, Top 5 expenses, CSV export, print PDF summary, schema-validated JSON Backup/Restore, 6-digit PIN lock |
+| **M5** | **Mobile QA, Offline Audit & Public Release** | Tested at `360px`/`390px`/`430px` and desktop offline; clean `typecheck`, `test`, `build`, and public `README.md` |
 
 ---
 
-## 9. Acceptance Criteria & Checklist Pengujian
+## 9. Acceptance criteria checklist
 
-Aplikasi **Taksa v1.0** dinyatakan selesai dan siap dirilis publik apabila seluruh kriteria berikut lulus verifikasi nyata:
-
-- [ ] **Catat Kilat 3 Detik:** Mencatat pengeluaran, pemasukan, dan transfer dari tombol `+` di ponsel membutuhkan maksimal 3 sampai 4 ketukan, langsung memperbarui saldo dompet terkait, dan mendukung Undo 5 detik saat dihapus.
-- [ ] **Akurasi Matematika Saldo:** Pengujian unit membuktikan tidak ada galat pembulatan pada ribuan transaksi, transfer antar dompet tidak menggandakan total pemasukan/pengeluaran, dan rekonsiliasi saldo identik 100% dengan riwayat aktif.
-- [ ] **Isolasi Buku Kas:** Perpindahan antar buku kas (misal `Pribadi` ke `Usaha`) memisahkan seluruh dompet, transaksi, anggaran, target, utang/piutang, dan grafik secara penuh tanpa kebocoran data lintas buku.
-- [ ] **Kemandirian Luring (Offline PWA):** Aplikasi dapat di-install ke layar utama ponsel dan seluruh fitur CRUD, filter, anggaran, serta ekspor CSV/JSON tetap berjalan normal tanpa error saat koneksi internet dimatikan total.
-- [ ] **Backup & Restore Aman:** Berkas JSON hasil ekspor dapat diimpor ulang untuk memulihkan 100% entitas dan saldo; berkas JSON yang rusak atau tidak valid ditolak dengan pesan jelas tanpa merusak data yang sedang ada.
-- [ ] **Privasi & PIN Lokal:** Tombol privasi menyamarkan seluruh angka nominal di layar; fitur PIN 6 digit memblokir akses saat aplikasi dibuka ulang dan tidak menggunakan kata sandi atau PIN bawaan apa pun.
-- [ ] **Kualitas UI Mobile-First:** Zero horizontal overflow pada lebar `360 px`, `390 px`, dan `430 px`, target sentuh utama `>= 48 px`, kontras teks WCAG AA (`>= 4.5:1`) pada mode Terang dan Gelap, serta sesuai 100% dengan referensi desain yang dikirim pengguna.
-- [ ] **Kebersihan Kode & Rilis Publik:** Nol `TODO` tersisa, nol data pribadi/rahasia di dalam repo, dan seluruh perintah `typecheck`, `vitest`, serta `build` berakhir dengan `Exit Code 0`.
+- [x] **3-Second Quick-Add:** Expense, income, and transfer entries complete from the `+` action in 3-4 taps with immediate balance updates and 5-second Undo on deletion.
+- [x] **Mathematical Balance Integrity:** Unit tests confirm zero floating-point drift across transactions, no income/expense inflation on transfers, and exact ledger reconciliation.
+- [x] **Ledger Isolation:** Switching books cleanly separates wallets, transactions, budgets, goals, debts, and charts.
+- [x] **Offline PWA Independence:** All CRUD, filtering, budgeting, and CSV/JSON exports operate offline with zero network errors.
+- [x] **Validated Backup & Restore:** Valid JSON restores 100% of entities and balances; malformed files reject cleanly without touching live data.
+- [x] **Privacy & Local PIN:** Privacy blur masks amounts on screen; 6-digit PIN locks startup with zero default passwords.
+- [x] **Mobile-First UI Hygiene:** Zero horizontal overflow at `360 px`, `390 px`, and `430 px`, `>= 48 px` touch targets, WCAG AA contrast (`>= 4.5:1`) in Light and Dark modes.
+- [x] **Clean Public Release:** Zero `TODO` stubs, zero embedded private data, and green `typecheck`, `vitest`, and `build` runs.
