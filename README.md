@@ -1,16 +1,20 @@
 <div align="center">
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/taksa-mark-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/media/taksa-mark-light.svg" />
-    <img src="docs/media/taksa-mark-light.svg" alt="Taksa Logo" width="88" height="88" />
-  </picture>
-</p>
+<br />
 
-<h1>Taksa</h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/media/taksa-mark-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./docs/media/taksa-mark-light.svg" />
+  <img alt="Taksa" src="./docs/media/taksa-mark-light.svg" width="220" />
+</picture>
 
-<p><strong>Aplikasi pengelola keuangan pribadi dan usaha sampingan yang 100% luring di perangkat.<br/>Catat arus kas dalam tiga detik tanpa akun, tanpa server database, dan tanpa pelacakan.</strong></p>
+<br /><br />
+
+# Taksa
+
+**Local-first finance Android APK and PWA for personal and side-business bookkeeping.**
+
+Books, wallets, transactions, budgets, savings goals, debt records, and your PIN lock stay on your device inside IndexedDB, with no cloud database, no account signup, and no telemetry.
 
 <p>
   <img src="https://img.shields.io/badge/React-19-18181B?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19" />
@@ -25,163 +29,193 @@
 
 <p>
   <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/Taksa-v0.1.0.apk">
-    <img src="https://img.shields.io/badge/Unduh_APK-Taksa_v0.1.0_(3.6_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Unduh APK Taksa v0.1.0 Pre-release" />
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.1.0_(3.6_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.1.0 Pre-release APK" />
   </a>
-  &nbsp;
   <a href="https://github.com/Aydrz/taksa/releases/tag/v0.1.0">
     <img src="https://img.shields.io/badge/Pre--release-v0.1.0_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.1.0" />
   </a>
 </p>
 
 <p>
-  <a href="#tampilan-aplikasi">Tampilan</a> &middot;
-  <a href="#mengapa-taksa">Keunggulan</a> &middot;
-  <a href="#fitur-inti">Fitur Inti</a> &middot;
-  <a href="#pembaruan-apk-otomatis">Auto-Update APK</a> &middot;
-  <a href="#build-dan-pengujian">Build & Uji</a> &middot;
-  <a href="#catatan-merek-dan-aset">Merek & Lisensi</a>
+  <a href="#screenshots">Screenshots</a> &middot;
+  <a href="#why-taksa">Why Taksa</a> &middot;
+  <a href="#core-capabilities">Capabilities</a> &middot;
+  <a href="#apk-verification-and-ota-updates">APK &amp; OTA Updater</a> &middot;
+  <a href="#development--release-build">Build from Source</a>
 </p>
+
+<br />
 
 </div>
 
----
-
-> **Pre-release (`v0.1.0`):** Taksa masih berada pada tahap rilis awal sebelum versi stabil `v1.0.0`. Seluruh fitur pencatatan luring, CRUD lengkap Buku Kas & Dompet, serta pemeriksa pembaruan APK sudah berjalan aktif, sementara uji perangkat dan poles pengalaman terus berlanjut.
-
-**Taksa** (bermakna ukuran, nilai, dan taksiran yang presisi) hadir sebagai **Progressive Web App (PWA)** dan **Android APK (`Capacitor 8`)** yang sepenuhnya berjalan di memori perangkat Anda. Seluruh buku kas, dompet bank dan e-wallet, transaksi harian, target tabungan, catatan utang/piutang, serta logo kustom disimpan di **IndexedDB lokal** dengan aritmetika bilangan bulat tanpa error pembulatan desimal.
-
-Saat ponsel tidak punya sinyal sekalipun, aplikasi tetap terbuka instan lengkap dengan **60 aset logo dan favicon bank/dompet digital lokal**. Ketika terhubung internet, aplikasi bisa memeriksa pembaruan rilis resmi GitHub secara opsional dengan verifikasi checksum `SHA-256`.
+> [!NOTE]
+> **Pre-release `v0.1.0` (`versionCode 100`):** This is an active pre-release build intended for on-device testing, offline IndexedDB persistence, full ledger and wallet CRUD, and OTA update verification ahead of `v1.0.0`.
+> **SHA-256 (`Taksa-v0.1.0.apk`):** `63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B`
 
 ---
 
-## Tampilan Aplikasi
+## Screenshots
+
+Captured on `v0.1.0`. The application UI itself is localized in Indonesian for personal and small-business bookkeeping.
 
 <div align="center">
 
-| Beranda Saldo & Akses Kilat | Dek Kartu Bank BNI (`GPN`) | Dek Kartu Digital (`QRIS`) |
+| Home &amp; Net Balance | BNI Card Deck | Superbank Card Deck |
 | :---: | :---: | :---: |
-| <img src="docs/media/taksa-home.png" alt="Beranda Taksa dengan Kartu Saldo Sutra Cahaya dan Medali Dompet" width="240" /> | <img src="docs/media/taksa-wallet-bni.png" alt="Dek Kartu Bank BNI dengan Logo GPN dan Gestur Swipe" width="240" /> | <img src="docs/media/taksa-wallet-superbank.png" alt="Dek Kartu Superbank dengan Logo QRIS" width="240" /> |
+| <img src="./docs/media/taksa-home.png" width="230" alt="Home screen showing active book balance, wallet cards, and quick actions" /> | <img src="./docs/media/taksa-wallet-bni.png" width="230" alt="Wallets screen displaying an interactive Bank BNI card" /> | <img src="./docs/media/taksa-wallet-superbank.png" width="230" alt="Wallets screen displaying a Superbank digital bank card" /> |
 
-| 37 Preset Dompet & Unggah Logo | Analitik `1B` & Gauge Radial | Pengaturan & Auto-Update APK |
+| Offline Provider Picker | Cashflow Analytics | Settings &amp; OTA Updater |
 | :---: | :---: | :---: |
-| <img src="docs/media/taksa-provider-picker.png" alt="Pemilih 37 Merek Bank, E-Wallet, Investasi dan Unggah Logo Kustom" width="240" /> | <img src="docs/media/taksa-analytics.png" alt="Analitik Keuangan Kurva Arus Kas 1B dan Busur Radial 19 Bilah" width="240" /> | <img src="docs/media/taksa-settings-updater.png" alt="Pengaturan Backup JSON, Kunci PIN 6 Digit, dan Cek Pembaruan Aplikasi" width="240" /> |
+| <img src="./docs/media/taksa-provider-picker.png" width="230" alt="Provider picker with 37 local wallet identities and custom image upload" /> | <img src="./docs/media/taksa-analytics.png" width="230" alt="Monthly analytics view with interactive cashflow area chart" /> | <img src="./docs/media/taksa-settings-updater.png" width="230" alt="Settings screen with JSON backup tools and in-app APK updater" /> |
 
 </div>
 
 ---
 
-## Mengapa Taksa
+## Why Taksa
 
-| Aspek | Taksa (PWA & Android APK) | Aplikasi Keuangan Cloud Umum |
-| :--- | :--- | :--- |
-| **Privasi & Kepemilikan Data** | 100% tersimpan lokal di perangkat (IndexedDB persisten), nol akun wajib, nol telemetri, nol server pelacak | Data transaksi diunggah ke server pihak ketiga dan memerlukan login/email |
-| **Ketahanan Luring** | Seluruh skrip, font Hanken Grotesk, Workbox `97` entri precache (`1288.92 KiB`), dan 60 logo merek bekerja penuh tanpa internet | Sebagian besar layar gagal dimuat atau gagal mencatat saat sinyal hilang |
-| **Kecepatan Input** | Catat transaksi dalam 3 detik via `+10rb` / `+20rb` / `+50rb` / `+100rb`, *Undo Toast* 5 detik, plus mutex anti klik ganda | Banyak langkah form, tunggu respons jaringan server, rentan duplikasi saat jaringan lambat |
-| **Presisi Nominal** | Seluruh kalkulasi saldo & transfer memakai aritmetika integer (`balanceEngine.ts`) | Sering bergantung pada rekonsiliasi backend terpisah |
-| **Cadangan Portabel** | Ekspor CSV (UTF-8 BOM), cetak laporan web PDF, dan Backup/Restore JSON skema v1 tervalidasi Zod | Sering terkunci format ekspor berbayar |
-
----
-
-## Fitur Inti
-
-### 1. Multi-Buku Kas & 37 Preset Bank / E-Wallet / Investasi Lokal (CRUD Penuh)
-- **CRUD Lengkap Buku Kas & Dompet:** Buat, ubah (nama, ikon, mata uang, penyedia, 4 digit akhir, maupun saldo awal dengan hitung ulang saldo terkini otomatis), arsipkan, atau hapus permanen beserta rekonsiliasi saldo transfer dan perlindungan agar tidak pernah menghapus buku/dompet aktif terakhir.
-- Pisahkan keuangan **Pribadi**, **Usaha**, atau proyek khusus dalam beberapa buku kas, lengkap dengan pemilih kustom `TaksaSelect` dan tombol panah + dek kartu geser kiri/kanan (*rubber-band edge*).
-- **60 Berkas Logo & Favicon Resmi Luring** di `public/logos/` (43 wordmark SVG/PNG penyedia, 13 favicon bulat 128px agar tidak terjepit di medali, dan 4 logo jaringan `GPN`, `VISA`, `Mastercard`, `QRIS`):
-  - **Bank Umum, Syariah & BPD (12):** BNI, BRI, BCA, Mandiri, BSI, CIMB Niaga, BTN, Danamon, Permata, OCBC, BJB, Bank Kalsel.
-  - **Bank Digital (8):** Superbank, Bank Jago, SeaBank, blu by BCA Digital, Jenius, Bank Neo (BNC), Allo Bank, Krom Bank.
-  - **E-Wallet (8):** GoPay, DANA, OVO, ShopeePay, LinkAja, AstraPay, i.Saku, Flip.
-  - **Investasi & Emas (8):** Bibit, Stockbit, Bareksa, Ajaib, Pegadaian Emas, Pluang, Pintu, Indodax.
-  - **Tunai & Unggah Logo Kustom:** Resizing otomatis luring ke `128px` di perangkat dan ikut terbawa ke Backup JSON v1.
-
-### 2. Catat Kilat 3 Detik & Proteksi Anti Klik Ganda
-- Panel bawah ramah ibu jari (`QuickAddSheet`) untuk mode **Keluar**, **Masuk**, dan **Transfer**.
-- Tombol cepat nominal (`+10rb`, `+20rb`, `+50rb`, `+100rb`), format ribuan otomatis, grid kategori satu ketuk, serta *Undo Toast* `5` detik saat hapus.
-- Setiap tombol aksi dan baris daftar dilindungi **mutex sinkron** (`createActionLock` & `createKeyedActionLock`) beserta indikator spinner dan kunci penutupan sheet agar klik berulang tidak pernah menggandakan transaksi.
-
-### 3. Anggaran, Analitik Kurva, Rutin, Target Tabungan & Utang/Piutang
-- **Analitik Keuangan:** Kurva arus kas kronologis (`1B`, `3B`, `6B`), equalizer aktivitas, bilah progres 28 segmen, busur radial 19 bilah per kategori, batang `Sumber Dana`, cincin `Rasio Sisa`, dan Top 5 pengeluaran.
-- **Transaksi Rutin:** Jadwal berulang harian/mingguan/bulanan dalam mode pengingat satu ketuk maupun pencatatan otomatis idempoten.
-- **Target Tabungan & Utang/Piutang:** Kantong tabungan dengan estimasi setoran bulanan serta pencatatan utang/piutang bertahap hingga `Lunas`.
-
-### 4. Keamanan Lokal, Backup Native & Pengalaman Mobile Halus
-- **Kunci PIN 6 Digit Opsional:** Hash `PBKDF2-SHA256` (`100.000` iterasi) dengan salt acak perangkat, kunci otomatis bertempo (`1`/`5`/`15` menit), dan jeda keamanan 30 detik setelah 5 kali salah.
-- **Privasi & Tema:** Mode blur saldo satu ketuk dan tema **Gelap**, **Terang**, serta **Sistem**. Di Android, ekspor CSV & JSON terhubung langsung ke `@capacitor/filesystem` + `@capacitor/share`.
-- **Gerak & Aksesibilitas:** Angka saldo bergulir halus (`AnimatedMoney`), latar atmosferik GPU ringan, tombol **Back** Android native, dan dukungan penuh `prefers-reduced-motion`.
+| Capability | Taksa (Local-First) | Typical Cloud Finance Apps | Manual Spreadsheets |
+| :--- | :--- | :--- | :--- |
+| **Account &amp; Sync** | No login, local IndexedDB storage | Account required, remote server sync | Manual file or drive sync |
+| **Offline Access** | Full functionality across Web PWA and APK | Limited or read-only offline | Depends on spreadsheet client |
+| **Books &amp; Currencies** | Multi-book CRUD with `IDR` and `USD` | Often capped on free plans | Separate sheets or files |
+| **Wallet Card Visuals** | 37 local identities (`57` offline brand assets) | Generic rows or remote icon loads | Text cells |
+| **Android Select Pickers** | Custom dark `TaksaSelect` sheet picker | Native OS spinners or unstyled dialogs | Keyboard input or cell lists |
+| **App Updates (APK)** | Built-in `SHA-256` GitHub Release updater | App store distribution queue | Not applicable |
 
 ---
 
-## Pembaruan APK Otomatis
+## Core Capabilities
 
-Taksa versi Android (`id.taksa.app`) dilengkapi pemeriksa pembaruan opsional di menu **Pengaturan -> Pembaruan Aplikasi** yang menjaga privasi dan integritas rilis:
+### Multi-Book &amp; Dual-Currency Ledger
+- Separate personal, household, savings, or side-business cashbooks under one installation with `IDR` and `USD` currency formatting (`src/data/bookOptions.ts`).
+- Full book CRUD (`createBook`, `updateBook`, `deleteBook`) executes inside a single atomic Dexie `rw` transaction. Deleting a book blocks removal of the last remaining active book and clears its linked wallets, categories, budgets, recurring rules, goals, debts, and debt payments cleanly.
 
-1. **Pengecekan Terbatas & Opsional:** Secara default mengecek rilis baru tiap `12` jam hanya ketika perangkat online (dapat dinonaktifkan kapan saja lewat sakelar **Cek pembaruan otomatis**).
-2. **Sumber Rilis Resmi Terverifikasi:** Membandingkan versi SemVer dan `versionCode` dari `GitHub Releases API` (`releases`, termasuk kanal *pre-release* maupun rilis stabil) dengan fallback [public/version.json](public/version.json) via `raw.githubusercontent.com`.
-3. **Pengunduh Native Berprogres (`TaksaUpdaterPlugin.java`):**
-   - Membatasi URL unduhan strictly hanya ke domain HTTPS resmi GitHub (`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `codeload.github.com`).
-   - Memverifikasi header APK (`PK`) dan checksum **`SHA-256`** berkas sebelum membuka Android PackageInstaller lewat `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
-   - Memasang pembaruan di atas aplikasi terpasang dengan tanda tangan keystore yang sama sehingga **seluruh data IndexedDB lokal tetap utuh**.
+### Wallet Deck &amp; Local Card Identities
+- Track cash, bank accounts, digital banks, e-wallets, and investment or gold accounts, with editable initial balances (`initialBalance`), card visual previews (`WalletCardVisual.tsx`), and atomic wallet-to-wallet transfers protected against double submits via `asyncLock.ts`.
+- Built-in catalog of **37** wallet identities backed by **57** local image assets under `public/logos/` (`40` providers, `13` circular badges, `4` networks: `GPN`, `VISA`, `Mastercard`, `QRIS`), plus auto-cropped custom square logo upload (`imageResize.ts`).
 
-### Pasang Rilis Terbaru di Android
+<details>
+<summary>View all 37 built-in wallet providers</summary>
 
-1. Unduh **`Taksa-v0.1.0.apk`** (`3.6 MB`, `minSdkVersion 24` / Android 7.0+) dan `SHA256SUMS.txt` dari halaman [GitHub Pre-release v0.1.0](https://github.com/Aydrz/taksa/releases/tag/v0.1.0).
-2. Opsional verifikasi hash (`SHA-256`):
-   ```text
-   63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B  Taksa-v0.1.0.apk
-   ```
-3. Buka berkas APK di perangkat Android Anda, izinkan pemasangan dari sumber tepercaya bila diminta, lalu instal.
+| Group | Count | Included Providers |
+| :--- | :---: | :--- |
+| **Traditional Banks** | 12 | Bank BNI, Bank BRI, Bank BCA, Bank Mandiri, Bank BSI, CIMB Niaga, Bank BTN, Bank Danamon, Permata Bank, Bank OCBC, Bank BJB, Bank Kalsel |
+| **Digital Banks** | 8 | Superbank, Bank Jago, SeaBank, blu by BCA Digital, Jenius, Bank Neo (BNC), Allo Bank, Krom Bank |
+| **E-Wallets** | 8 | GoPay, DANA, OVO, ShopeePay, LinkAja, AstraPay, i.Saku, Flip |
+| **Investments &amp; Gold** | 8 | Bibit, Stockbit, Bareksa, Ajaib, Pegadaian Emas, Pluang, Pintu, Indodax |
+| **Cash** | 1 | Tunai / Kas (+ custom uploaded provider logo option) |
+
+</details>
+
+### Budgeting, Goals, Debts &amp; Analytics
+- Monthly category budgets, wallet-linked savings goals, receivable/payable tracking with partial payments, and recurring transaction schedules.
+- Interactive cashflow area chart (`CashflowAreaChart.tsx`), category breakdown radial gauges, searchable transaction filters, and print-ready monthly reports (`PrintReportView.tsx` + `src/styles/print.css`).
+
+### Custom Mobile Pickers &amp; Motion Discipline
+- Custom `TaksaSelect` sheet picker (`src/components/ui/TaksaSelect.tsx`) replaces every `<select>` element across all 10 picker inputs (currencies, wallets, categories, debt statuses, recurring intervals, and book settings) so Android WebView never renders broken OS dropdown dialogs.
+- Consistent `transform` and `opacity` transitions, horizontal scroll-snap card decks, animated numeric balance rollups (`AnimatedMoney.tsx`), and per-action busy locks (`useAsyncAction.ts`) to prevent accidental double taps.
+
+### Local Security &amp; Portable Backups
+- **App PIN Lock:** Derived locally via Web Crypto `PBKDF2` (`100,000` iterations, `SHA-256`) with failed-attempt cooldown (`src/data/pinCrypto.ts`).
+- **Schema-Validated Backups:** Export and restore full snapshots (`schemaVersion: 1`) validated against `Zod` schemas before writing to IndexedDB (`src/data/backupService.ts`).
 
 ---
 
-## Stack Teknologi
+## APK Verification and OTA Updates
 
-| Lapisan | Teknologi |
-| :--- | :--- |
-| Antarmuka & Logika | React 19, TypeScript 5.8 (`strict`), Vite 6 |
-| Runtime Mobile | Capacitor 8 (`@capacitor/android`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`) + `TaksaUpdaterPlugin` Java |
-| Desain & Ikon | Tailwind CSS v4, CSS Design Tokens (`src/styles/tokens.css`), `@phosphor-icons/react`, font luring `@fontsource-variable/hanken-grotesk` |
-| Penyimpanan & Offline | Dexie 4 (IndexedDB `TaksaDB` v1, 10 tabel), Zod v1 backup validation, `vite-plugin-pwa` (Workbox `generateSW`, 97 entri) |
-| Pengujian | Vitest 3 + `fake-indexeddb` (7 berkas uji, `33/33` lulus) |
+### Verify the Sideloaded APK
 
----
+After downloading `Taksa-v0.1.0.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.1.0), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.1.0/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
-## Struktur Proyek
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\Taksa-v0.1.0.apk -Algorithm SHA256
+```
+
+```bash
+# macOS / Linux
+sha256sum Taksa-v0.1.0.apk
+```
+
+Expected digest:
 
 ```text
-.
-├── android/                          # Proyek Android Capacitor 8 + TaksaUpdaterPlugin.java
-├── docs/media/                       # Aset logo adaptif gelap/terang & 6 screenshot rilis README
-├── public/
-│   ├── icons/                        # Favicon & ikon PWA manifest
-│   ├── logos/                        # 60 aset resmi lokal (43 providers, 13 badges, 4 networks)
-│   └── version.json                  # Manifest versi & SHA-256 untuk pemeriksa pembaruan
-├── scripts/build-apk.ps1             # Skrip build produksi, Capacitor sync, Gradle, zipalign, sign & SHA256SUMS
-├── src/
-│   ├── components/                   # Charts, Layout, BottomSheets (incl. AppUpdateSheet), UI, Wallet cards
-│   ├── data/                         # Repository IndexedDB, balanceEngine, appUpdater, pinCrypto, 37 walletProviders
-│   ├── hooks/                        # useTaksaStore, useAppUpdater, useAsyncAction
-│   ├── pages/                        # 9 halaman utama & pengaturan
-│   ├── styles/                       # Design tokens & tema Gelap/Terang/Sistem
-│   └── utils/                        # Format nominal, mutex asyncLock, resize logo, bridge nativeAndroid
-├── tests/unit/                       # 7 suite pengujian unit Vitest
-├── PRD-Taksa-PWA.md                  # Spesifikasi arsitektur & produk
-├── capacitor.config.ts
-├── package.json
-└── vite.config.ts
+63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B
+```
+
+### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
+
+Installed Android devices can check for newer releases directly from the **Settings** screen:
+
+```text
+  [1] User triggers "Periksa Update" (or 12h automatic online check)
+          |
+          v
+  [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
+          |
+          v
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100)
+          |
+          v
+  [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,
+      streams progress, and verifies SHA-256 digest when published
+          |
+          v
+  [5] Launches Android FileProvider package installer prompt (REQUEST_INSTALL_PACKAGES)
 ```
 
 ---
 
-## Build dan Pengujian
+## Tech Stack &amp; Build Stats
 
-### Jalankan Web / PWA Secara Lokal
+- **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Hanken Grotesk` (`@fontsource-variable/hanken-grotesk`)
+- **Local Persistence &amp; Validation:** Dexie `4.0` (IndexedDB) + `Zod` `3.24`
+- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **84** precache entries at `1276.53 KiB`) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `targetSdkVersion 36`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
+- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**33/33** unit tests across **7** test files)
+
+---
+
+## Repository Structure
+
+```text
+taksa/
+├── android/                     Capacitor 8 native Android project & TaksaUpdaterPlugin.java
+├── docs/media/                  Adaptive dark/light header marks & mobile UI screenshots
+├── public/
+│   ├── icons/                   6 core PWA/favicon icons (favicon.ico/.svg, apple-touch, 192/512)
+│   ├── logos/                   57 local logo assets (40 providers, 13 badges, 4 networks)
+│   └── version.json             Signed pre-release manifest (tag, versionCode, SHA-256)
+├── scripts/
+│   └── build-apk.ps1            Windows PowerShell release pipeline (sync, Gradle, zipalign, apksigner)
+├── src/
+│   ├── components/
+│   │   ├── charts/              CashflowAreaChart, RadialArcGauge, SegmentedProgressBar, WalletSourcesChart
+│   │   ├── layout/              AmbientBackdrop, FloatingBottomDock, MobileShell, PrintReportView
+│   │   ├── sheets/              AppUpdateSheet, PinLockOverlay, QuickAddSheet, QuickSetupSheet
+│   │   ├── ui/                  ActionButton, AnimatedMoney, BottomSheet, CategoryIcon, TaksaMark, TaksaSelect, UndoToast
+│   │   └── wallet/              ProviderLogo, WalletAvatar, WalletCardVisual
+│   ├── data/                    Dexie DB, IndexedDB repository, balance engine, backup/PIN, updater, providers
+│   ├── hooks/                   useAppUpdater, useAsyncAction, useTaksaStore
+│   ├── pages/                   Home, Wallets, History, Budget, Goals, Debts, Recurring, Settings, More
+│   ├── styles/                  Tailwind v4 setup, color/motion tokens, print stylesheet
+│   ├── types/                   TypeScript domain entities
+│   └── utils/                   Async locks, currency/date formatters, image resizer, motion & Android helpers
+└── tests/unit/                  7 Vitest unit test suites (33 tests)
+```
+
+---
+
+## Development &amp; Release Build
+
+### 1. Run Web / PWA Locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-### Validasi Tipe, Unit Test & Build Produksi
+### 2. Typecheck, Unit Tests &amp; Production Build
 
 ```bash
 npm run typecheck
@@ -190,22 +224,22 @@ npm run build
 npm run preview
 ```
 
-### Build APK Android Rilis (`Windows / PowerShell`)
+### 3. Build Signed Android Release APK (Windows / PowerShell)
 
-Pastikan `JAVA_HOME` (JDK 21) dan `ANDROID_HOME` (Android SDK Platform 36 & Build-Tools) telah terpasang atau tulis jalurnya di `android/local.properties` (diabaikan oleh Git, bersama keystore rilis luar repo):
+Configure `JDK 21` and `Android SDK` (Platform `36` + Build-Tools) via environment variables (`JAVA_HOME`, `ANDROID_HOME`) or `android/local.properties`, and store your release keystore outside the repository directory:
 
-```bash
+```powershell
 npm run android:apk
 ```
 
-Skrip [scripts/build-apk.ps1](./scripts/build-apk.ps1) secara otomatis menghitung `versionCode` monoton dari `package.json`, menyinkronkan aset ke `android/`, membangun Gradle APK release, menjalankan `zipalign` + `apksigner`, menulis `release/Taksa-v<versi>.apk` + `release/SHA256SUMS.txt`, serta memperbarui [public/version.json](./public/version.json).
+[scripts/build-apk.ps1](./scripts/build-apk.ps1) computes the monotonic `versionCode` from `package.json`, builds and syncs Capacitor web assets into `android/`, compiles the Gradle release APK, runs `zipalign` and `apksigner`, outputs the signed binary + `SHA256SUMS.txt` under `release/` (gitignored), and updates [public/version.json](./public/version.json).
 
 ---
 
-## Catatan Merek dan Aset
+## Trademark Notice
 
-Seluruh logo bank, bank digital, dompet elektronik, platform investasi, dan jaringan pembayaran (`GPN`, `VISA`, `Mastercard`, `QRIS`) di dalam direktori `public/logos/` adalah merek dagang terdaftar milik masing-masing pemegang merek terkait dan disertakan semata-mata sebagai identitas visual pilihan dompet lokal pada aplikasi.
+All bank, digital bank, e-wallet, investment platform, and payment network logos (`GPN`, `VISA`, `Mastercard`, `QRIS`) under `public/logos/` are trademarks of their respective owners and are bundled locally inside this open-source client strictly as visual identifiers for user-created wallets.
 
-## Lisensi
+## License
 
-Kode sumber Taksa dirilis di bawah lisensi [MIT](./LICENSE).
+Taksa is released under the [MIT License](./LICENSE).

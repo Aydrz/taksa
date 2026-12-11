@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Taksa</title><g transform="translate(-4.35 -6.91) scale(1.034)">
-  <title id="taksa-logo-dark-title">Taksa logo</title>
-  <g id="symbol">
-    <path id="bar-left" fill="#FFFFFF" d="M24 32 H136 L84 84 H24 Z"/>
-    <path id="bar-right" fill="#8538FD" d="M172 32 H232 V84 H120 Z"/>
-    <path id="stem-center" fill="#FFFFFF" d="M102 110 H154 V224 H102 Z"/>
-  </g>
-</g></svg>
