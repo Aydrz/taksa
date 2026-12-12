@@ -51,7 +51,7 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
 
 > [!NOTE]
 > **Pre-release `v0.1.0` (`versionCode 100`):** This is an active pre-release build intended for on-device testing, offline IndexedDB persistence, full ledger and wallet CRUD, and OTA update verification ahead of `v1.0.0`.
-> **SHA-256 (`Taksa-v0.1.0.apk`):** `63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B`
+> **SHA-256 (`Taksa-v0.1.0.apk`):** `90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C`
 
 ---
 
@@ -154,7 +154,7 @@ sha256sum Taksa-v0.1.0.apk
 Expected digest:
 
 ```text
-63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B
+90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
@@ -184,7 +184,7 @@ Installed Android devices can check for newer releases directly from the **Setti
 
 - **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Hanken Grotesk` (`@fontsource-variable/hanken-grotesk`)
 - **Local Persistence &amp; Validation:** Dexie `4.0` (IndexedDB) + `Zod` `3.24`
-- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **84** precache entries at `1276.53 KiB`) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `targetSdkVersion 36`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
+- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **84** precache entries at `1276.56 KiB`) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `targetSdkVersion 36`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
 - **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**33/33** unit tests across **7** test files)
 
 ---

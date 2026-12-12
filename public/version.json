@@ -4,10 +4,10 @@
     "tag":  "v0.1.0",
     "prerelease":  true,
     "apkName":  "Taksa-v0.1.0.apk",
-    "apkSizeBytes":  3771920,
-    "apkSha256":  "63871128E9B742D052DAC5C105AC789EF7FDEB730C4E769473BE144B5A95008B",
+    "apkSizeBytes":  3758469,
+    "apkSha256":  "90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C",
     "apkUrl":  "https://github.com/Aydrz/taksa/releases/download/v0.1.0/Taksa-v0.1.0.apk",
     "releaseUrl":  "https://github.com/Aydrz/taksa/releases/tag/v0.1.0",
-    "publishedAt":  "2026-12-11T18:37:46Z",
+    "publishedAt":  "2026-12-12T19:42:53Z",
     "notes":  "Rilis Awal (Pre-release) Taksa v0.1.0: aplikasi keuangan pribadi \u0026 usaha 100% luring, CRUD penuh Buku Kas \u0026 Dompet, pemilih kustom TaksaSelect, serta pembaruan APK otomatis."
 }
