@@ -102,7 +102,7 @@ Captured on `v0.1.0`. The application UI itself is localized in Indonesian for p
 
 ### Multi-Book &amp; Dual-Currency Ledger
 - Separate personal, household, savings, or side-business cashbooks under one installation with `IDR` and `USD` currency formatting (`src/data/bookOptions.ts`).
-- Full book CRUD (`createBook`, `updateBook`, `deleteBook`) executes inside a single atomic Dexie `rw` transaction. Deleting a book blocks removal of the last remaining active book and clears its linked wallets, categories, budgets, recurring rules, goals, debts, and debt payments cleanly.
+- Full book CRUD (`createBook`, `updateBook`, `deleteBook`) executes inside a single atomic Dexie `rw` transaction. Deleting a book blocks removal of the last remaining active book and removes its linked wallets, categories, budgets, recurring rules, goals, debts, and debt payments.
 
 ### Wallet Deck &amp; Local Card Identities
 - Track cash, bank accounts, digital banks, e-wallets, and investment or gold accounts, with editable initial balances (`initialBalance`), card visual previews (`WalletCardVisual.tsx`), and atomic wallet-to-wallet transfers protected against double submits via `asyncLock.ts`.
@@ -251,7 +251,7 @@ npm run android:apk
 
 ## Trademark Notice
 
-All bank, digital bank, e-wallet, investment platform, and payment network logos (`GPN`, `VISA`, `Mastercard`, `QRIS`) under `public/logos/` are trademarks of their respective owners and are bundled locally inside this open-source client strictly as visual identifiers for user-created wallets.
+All bank, digital bank, e-wallet, investment platform, and payment network logos (`GPN`, `VISA`, `Mastercard`, `QRIS`) under `public/logos/` are trademarks of their respective owners and are bundled locally as visual identifiers for user-created wallets.
 
 ## License
 
