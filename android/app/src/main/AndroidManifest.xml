@@ -74,16 +74,6 @@
                 android:resource="@xml/taksa_quick_bar_widget_info" />
         </receiver>
 
-        <service
-            android:name=".TaksaNotificationListener"
-            android:label="Taksa Penangkap Mutasi Lokal"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

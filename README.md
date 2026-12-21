@@ -114,7 +114,7 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### On-Device Receipt OCR &amp; Staged Capture Queue
 - **Offline Camera &amp; Gallery Receipt Scanner (`ReceiptScanSheet.tsx`, `src/utils/receiptOcr.ts`, `src/data/receiptParser.ts`):** Runs locally via bundled Google ML Kit Text Recognition (`TaksaOcrPlugin.java`) on Android and lazy-loaded `tesseract.js` in Web/PWA, extracting merchant name, date, and grand total without uploading photos to any server.
-- **Staged Review Queue (`PendingReviewSheet.tsx`):** Review and approve captured entries from pasted bank notifications, Android `ACTION_SEND` text shares (`MainActivity.java`), or the opt-in, default-off local Indonesian bank/e-wallet notification listener (`TaksaNotificationListener.java`) that strictly drops OTP, PIN, CVV, and security messages.
+- **Staged Review Queue (`PendingReviewSheet.tsx`):** Review and approve captured entries from pasted bank notifications or Android `ACTION_SEND` text shares (`MainActivity.java`, `TaksaNotifPlugin.java`) without requiring system notification-listener access; OTP, PIN, CVV, and security messages are strictly skipped.
 
 ### Payday Cycles, Daily Safe-to-Spend, Reports &amp; Fixed-Cost Audit
 - **Payday-to-Payday Budgeting (`src/data/balanceEngine.ts`, `BudgetPage.tsx`):** Configure each book's cycle start day (`cycleStartDay`, `1..28`), track Daily Safe-to-Spend pacing, inspect flexible `Week / Month / Year` bar reports (`PeriodBarChart.tsx`), and tap any category to drill straight into filtered History (`HistoryPage.tsx`) with swipe-left quick edit/delete.
@@ -213,8 +213,7 @@ taksa/
 │   └── app/src/main/java/id/taksa/app/
 │       ├── MainActivity.java                 Share intent (ACTION_SEND), deep-link router & APK-upgrade SW cache cleaner
 │       ├── TaksaDevicePlugin.java            BiometricPrompt, RECORD_AUDIO permission + voice, reminders & widget sync/pin
-│       ├── TaksaNotificationListener.java    Opt-in Indonesian bank notification filter (OTP/PIN blocked)
-│       ├── TaksaNotifPlugin.java             Notification capture & shared-text queue bridge
+│       ├── TaksaNotifPlugin.java             Android ACTION_SEND shared-text queue bridge (no notification listener)
 │       ├── TaksaOcrPlugin.java               On-device Google ML Kit receipt text recognition
 │       ├── TaksaQuickBarWidgetProvider.java  4x1 Android Home Screen quick-action widget
 │       ├── TaksaReminderReceiver.java        Daily check-in, H-1 bill alert & BOOT_COMPLETED alarm restorer

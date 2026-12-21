@@ -40,9 +40,8 @@ import {
   type TaksaShortcutAction,
 } from '../utils/nativeDeviceBridge';
 import {
-  drainAndroidCapturedNotifications,
   drainAndroidSharedTexts,
-  registerNativeCaptureListeners,
+  registerNativeSharedTextListener,
 } from '../utils/nativeNotifBridge';
 import type {
   CreateCategoryInput,
@@ -731,16 +730,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading || !activeBook || wallets.length === 0) return;
     const drainNative = async () => {
-      const [notifs, shared] = await Promise.all([
-        drainAndroidCapturedNotifications(),
-        drainAndroidSharedTexts(),
-      ]);
-      for (const n of notifs) {
-        const joined = [n.title, n.text].filter(Boolean).join(' - ');
-        if (joined) {
-          await stageFromNotificationText(joined, 'notification', n.appLabel || undefined);
-        }
-      }
+      const shared = await drainAndroidSharedTexts();
       for (const s of shared) {
         if (s.text) {
           const added = await stageFromNotificationText(s.text, 'share', 'Teks Dibagikan');
@@ -750,20 +740,12 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     };
 
     void drainNative();
-    const unsub = registerNativeCaptureListeners({
-      onNotification: (n) => {
-        const joined = [n.title, n.text].filter(Boolean).join(' - ');
-        if (joined) {
-          void stageFromNotificationText(joined, 'notification', n.appLabel || undefined);
-        }
-      },
-      onSharedText: (s) => {
-        if (s.text) {
-          void stageFromNotificationText(s.text, 'share', 'Teks Dibagikan').then((added) => {
-            if (added > 0) setPendingReviewOpen(true);
-          });
-        }
-      },
+    const unsub = registerNativeSharedTextListener((s) => {
+      if (s.text) {
+        void stageFromNotificationText(s.text, 'share', 'Teks Dibagikan').then((added) => {
+          if (added > 0) setPendingReviewOpen(true);
+        });
+      }
     });
     const onVis = () => {
       if (!document.hidden) void drainNative();

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import {
   Archive,
   ArrowsClockwise,
-  BellRinging,
   CheckCircle,
   ClipboardText,
   Clock,
@@ -38,12 +37,6 @@ import {
   type AndroidWidgetKind,
   type BiometricStatus,
 } from '../utils/nativeDeviceBridge';
-import {
-  getNativeNotifStatus,
-  openAndroidNotificationAccessSettings,
-  setAndroidNotifCaptureEnabled,
-  type NativeNotifStatus,
-} from '../utils/nativeNotifBridge';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { AVAILABLE_ICON_NAMES, CategoryIcon } from '../components/ui/CategoryIcon';
@@ -92,23 +85,17 @@ export function SettingsPage() {
   const saveCategoryAction = useAsyncAction();
   const savePinAction = useAsyncAction();
   const categoryRowAction = useKeyedAsyncAction();
-  const [notifStatus, setNotifStatus] = useState<NativeNotifStatus | null>(null);
   const [biometricStatus, setBiometricStatus] = useState<BiometricStatus | null>(null);
-  const [togglingNotif, setTogglingNotif] = useState(false);
   const [togglingBio, setTogglingBio] = useState(false);
   const [widgetPinSupported, setWidgetPinSupported] = useState(false);
   const [pinningWidget, setPinningWidget] = useState<AndroidWidgetKind | null>(null);
   const nativeAndroid = isNativeAndroid();
 
-  const refreshNotifStatus = useCallback(async () => {
+  const refreshDeviceStatus = useCallback(async () => {
     const bio = await getNativeBiometricStatus();
     setBiometricStatus(bio);
     if (!nativeAndroid) return;
-    const [status, pinOk] = await Promise.all([
-      getNativeNotifStatus(),
-      getNativeWidgetPinSupport(),
-    ]);
-    setNotifStatus(status);
+    const pinOk = await getNativeWidgetPinSupport();
     setWidgetPinSupported(pinOk);
   }, [nativeAndroid]);
 
@@ -132,10 +119,10 @@ export function SettingsPage() {
   };
 
   useEffect(() => {
-    void refreshNotifStatus();
+    void refreshDeviceStatus();
     if (!nativeAndroid) return;
     const onFocus = () => {
-      void refreshNotifStatus();
+      void refreshDeviceStatus();
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
@@ -143,7 +130,7 @@ export function SettingsPage() {
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [nativeAndroid, refreshNotifStatus]);
+  }, [nativeAndroid, refreshDeviceStatus]);
 
   const handleToggleBiometric = async () => {
     if (togglingBio || !settings?.pinEnabled) return;
@@ -193,27 +180,6 @@ export function SettingsPage() {
     }
     await updateSecuritySettings({ billReminderH1Enabled: next });
     notify(next ? 'Pengingat tagihan H-1 diaktifkan.' : 'Pengingat tagihan H-1 dimatikan.');
-  };
-
-  const handleToggleNativeNotif = async () => {
-    if (!nativeAndroid || togglingNotif) return;
-    setTogglingNotif(true);
-    try {
-      const next = !(notifStatus?.captureEnabled ?? false);
-      const saved = await setAndroidNotifCaptureEnabled(next);
-      setNotifStatus((prev) =>
-        prev
-          ? { ...prev, captureEnabled: saved }
-          : { supported: true, permissionGranted: false, captureEnabled: saved, bufferedCount: 0 },
-      );
-      notify(
-        saved
-          ? 'Penangkapan notifikasi bank lokal diaktifkan.'
-          : 'Penangkapan notifikasi bank lokal dimatikan.',
-      );
-    } finally {
-      setTogglingNotif(false);
-    }
   };
   const {
     installed,
@@ -685,15 +651,15 @@ export function SettingsPage() {
         </p>
       </section>
 
-      {/* Local Bank Notification & Share Capture */}
-      <section aria-label="Tangkap notifikasi bank lokal" className="taksa-card p-4 flex flex-col gap-3">
+      {/* Local Bank Statement Paste & Share Capture */}
+      <section aria-label="Impor teks mutasi lokal" className="taksa-card p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <BellRinging size={19} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+            <ClipboardText size={19} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-ink">Tangkap Notifikasi Bank (Lokal)</h2>
+              <h2 className="text-sm font-semibold text-ink">Impor Teks Mutasi & Bagikan (Lokal)</h2>
               <p className="text-xs text-muted">
-                Proses teks mutasi bank dan e-wallet di perangkat. Pesan OTP dan PIN otomatis dilewati.
+                Tempel teks mutasi bank/e-wallet atau gunakan menu Bagikan ke Taksa di Android. Pesan OTP dan PIN otomatis dilewati tanpa izin baca notifikasi sistem.
               </p>
             </div>
           </div>
@@ -704,77 +670,21 @@ export function SettingsPage() {
           ) : null}
         </div>
 
-        {nativeAndroid ? (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 py-2.5">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-ink">Tangkap notifikasi bank otomatis</p>
-                <p className="text-[11px] text-muted">
-                  Status izin Android:{' '}
-                  <span
-                    className={
-                      notifStatus?.permissionGranted ? 'text-success font-semibold' : 'text-muted'
-                    }
-                  >
-                    {notifStatus?.permissionGranted ? 'Izin Aktif' : 'Belum Diizinkan'}
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                disabled={togglingNotif}
-                aria-checked={Boolean(notifStatus?.captureEnabled)}
-                aria-label="Tangkap notifikasi bank otomatis"
-                onClick={() => void handleToggleNativeNotif()}
-                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 disabled:opacity-60 ${
-                  notifStatus?.captureEnabled
-                    ? 'bg-[#8538FD]'
-                    : 'bg-surface border border-[var(--taksa-border-subtle)]'
-                }`}
-              >
-                <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                    notifStatus?.captureEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => void openAndroidNotificationAccessSettings()}
-                className="min-h-[44px] px-4 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD] inline-flex items-center gap-1.5"
-              >
-                <ShieldCheck size={16} weight="duotone" aria-hidden="true" />
-                Buka Izin Notifikasi Android
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingReviewOpen(true)}
-                className="taksa-cta-pill min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <ClipboardText size={16} weight="duotone" aria-hidden="true" />
-                Tempel Teks & Antrean
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setPendingReviewOpen(true)}
-              className="taksa-cta-pill min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <ClipboardText size={16} weight="duotone" aria-hidden="true" />
-              Tempel Teks & Buka Antrean
-            </button>
-            <span className="text-[11px] text-muted">
-              Di Android APK, teks mutasi juga bisa dikirim lewat menu Bagikan ke Taksa.
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setPendingReviewOpen(true)}
+            className="taksa-cta-pill min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <ClipboardText size={16} weight="duotone" aria-hidden="true" />
+            Tempel Teks & Buka Antrean
+          </button>
+          <span className="text-[11px] text-muted">
+            {nativeAndroid
+              ? 'Pilih teks mutasi dari m-banking lalu tekan Bagikan -> Taksa untuk masuk antrean otomatis.'
+              : 'Di Android APK, teks mutasi juga bisa dikirim lewat menu Bagikan ke Taksa.'}
+          </span>
+        </div>
       </section>
 
       {/* App Update Checker */}
