@@ -1,13 +1,13 @@
 {
-  "version": "0.2.0",
-  "versionCode": 200,
-  "tag": "v0.2.0",
+  "version": "0.2.1",
+  "versionCode": 201,
+  "tag": "v0.2.1",
   "prerelease": true,
-  "apkName": "Taksa-v0.2.0.apk",
-  "apkSizeBytes": 48167773,
-  "apkSha256": "0CC65ED1EF6595E6ED3B385EC46005E791A498C01D5D00233F3CDE5506FCA8EB",
-  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.0/Taksa-v0.2.0.apk",
-  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.0",
-  "publishedAt": "2026-12-21T09:23:25Z",
-  "notes": "Pre-release Taksa v0.2.0: Catat Suara id-ID, Preset 1-Ketuk + Undo, Scan Struk OCR offline (ML Kit Android & Tesseract Web), Siklus Gajian & Audit Langganan H-1, Watchlist XAU/IDR realtime, Biometrik Android, Pengingat Lokal & App Shortcuts, serta tipografi Adwaita Sans + Google Sans Flex."
+  "apkName": "Taksa-v0.2.1.apk",
+  "apkSizeBytes": 48184997,
+  "apkSha256": "DB1545E432279693331C2BA233DBEFB0AA17D71452F2669E17EF00547E75FA5C",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.1/Taksa-v0.2.1.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.1",
+  "publishedAt": "2026-12-21T10:26:33Z",
+  "notes": "Pre-release Taksa v0.2.1: Perbaikan popup izin mikrofon bawaan Android (RECORD_AUDIO + speech native), 2 Widget Layar Beranda Android (Saldo 4x2 dengan tombol privasi & Pintasan Cepat 4x1 + pasang 1 ketuk di Pengaturan), serta pembersih otomatis cache Service Worker WebView agar pembaruan APK langsung aktif."
 }
