@@ -23,16 +23,16 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-18181B?style=flat-square&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/Capacitor-8_Android-18181B?style=flat-square&logo=capacitor&logoColor=119EFF" alt="Capacitor 8 Android" />
   <img src="https://img.shields.io/badge/Storage-IndexedDB_Local-18181B?style=flat-square" alt="IndexedDB Local-First" />
-  <img src="https://img.shields.io/badge/Vitest-66%2F66_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 66 of 66 Passed" />
+  <img src="https://img.shields.io/badge/Vitest-70%2F70_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 70 of 70 Passed" />
   <img src="https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square" alt="MIT License" />
 </p>
 
 <p>
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.2/Taksa-v0.2.2.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.2_(45.95_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.2 Pre-release APK" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.3/Taksa-v0.2.3.apk">
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.3_(45.97_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.3 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.2">
-    <img src="https://img.shields.io/badge/Pre--release-v0.2.2_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.2" />
+  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.3">
+    <img src="https://img.shields.io/badge/Pre--release-v0.2.3_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.3" />
   </a>
 </p>
 
@@ -50,9 +50,9 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </div>
 
 > [!NOTE]
-> **Pre-release `v0.2.2` (`versionCode 202`, `45.95 MB`):** Upgrades smart entry and manual forms to store **clean item/transaction-only names** (stripping direction/action boilerplate such as `uang keluar`, `uang masuk`, `beli`, `bayar`, `terima` while automatically classifying type, category, and wallet), adds automatic category selection from item name in the manual form, and upgrades microphone capture to **continuous manual-stop mode** on both Android (`SpeechRecognizer`) and Web Speech API so recording stays active across pauses until the user taps **Stop**. Retains Play Protect-clean packaging, 2 adaptive Light/Dark Android Home Screen Widgets, offline ML Kit OCR, and OTA updates.
-> **SHA-256 (`Taksa-v0.2.2.apk`):** `A193F63DA4F71C44748D678452B230BC3D78AFDED09A20EDE4F71E82992E567F`
-> **Upgrading:** Users on `v0.2.0` or `v0.2.1` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.2.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
+> **Pre-release `v0.2.3` (`versionCode 203`, `45.97 MB`):** Overhauls on-device Receipt OCR with **native Android camera capture** (`CAMERA` runtime permission + `FileProvider` + `ExifInterface` orientation + native gallery picker), **2D bounding-box row reconstruction** in ML Kit so two-column receipts keep item labels aligned with right-hand prices, full-resolution RGB input for ML Kit, strict barcode/ID/phone rejection, Alfamart/Indomaret/QRIS/m-banking proof parsing, `TUNAI - KEMBALI` cross-check, and 1-tap candidate amount & item chips in Review. Builds on `v0.2.2` clean item-only transaction names & continuous manual-stop microphone, Play Protect-clean packaging, and 2 Android Home Screen Widgets.
+> **SHA-256 (`Taksa-v0.2.3.apk`):** `4D20EC9D7BC24F737E91225778DBBCD9B1BFABB82E8F0755372D2DF7DE1C633F`
+> **Upgrading:** Users on `v0.2.0` to `v0.2.2` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.3.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
 
 ---
 
@@ -113,7 +113,7 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 - **Arithmetic Numpad (`QuickNumpad.tsx`):** Built-in calculator keypad (`evaluateQuickMath`) for splitting bills or summing receipts inside the entry form.
 
 ### On-Device Receipt OCR &amp; Staged Capture Queue
-- **Offline Camera &amp; Gallery Receipt Scanner (`ReceiptScanSheet.tsx`, `src/utils/receiptOcr.ts`, `src/data/receiptParser.ts`):** Runs locally via bundled Google ML Kit Text Recognition (`TaksaOcrPlugin.java`) on Android and lazy-loaded `tesseract.js` in Web/PWA, extracting merchant name, date, and grand total without uploading photos to any server.
+- **Offline Camera &amp; Gallery Receipt Scanner (`ReceiptScanSheet.tsx`, `src/utils/receiptOcr.ts`, `src/data/receiptParser.ts`):** Runs locally via bundled Google ML Kit Text Recognition (`TaksaOcrPlugin.java`) on Android with native `CAMERA` capture, `ExifInterface` auto-rotation, native gallery picker, and 2D bounding-box row reconstruction (plus lazy-loaded `tesseract.js` in Web/PWA), extracting merchant, line items, total (with `TUNAI - KEMBALI` cross-check and barcode rejection), date, wallet, and category without uploading photos to any server.
 - **Staged Review Queue (`PendingReviewSheet.tsx`):** Review and approve captured entries from pasted bank notifications or Android `ACTION_SEND` text shares (`MainActivity.java`, `TaksaNotifPlugin.java`) without requiring system notification-listener access; OTP, PIN, CVV, and security messages are strictly skipped.
 
 ### Payday Cycles, Daily Safe-to-Spend, Reports &amp; Fixed-Cost Audit
@@ -153,22 +153,22 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Verify the Sideloaded APK
 
-After downloading `Taksa-v0.2.2.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.2), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.2/SHA256SUMS.txt) or [public/version.json](./public/version.json):
+After downloading `Taksa-v0.2.3.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.3), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.3/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\Taksa-v0.2.2.apk -Algorithm SHA256
+Get-FileHash .\Taksa-v0.2.3.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum Taksa-v0.2.2.apk
+sha256sum Taksa-v0.2.3.apk
 ```
 
-Expected digest (`v0.2.2`):
+Expected digest (`v0.2.3`):
 
 ```text
-A193F63DA4F71C44748D678452B230BC3D78AFDED09A20EDE4F71E82992E567F
+4D20EC9D7BC24F737E91225778DBBCD9B1BFABB82E8F0755372D2DF7DE1C633F
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
@@ -182,7 +182,7 @@ Installed Android devices can check for newer releases directly from the **Setti
   [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
           |
           v
-  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201, 0.2.2 -> 202)
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201, 0.2.2 -> 202, 0.2.3 -> 203)
           |
           v
   [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,
