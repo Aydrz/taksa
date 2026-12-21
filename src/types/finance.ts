@@ -13,6 +13,7 @@ export interface Book {
   name: string;
   currency: string;
   icon: string;
+  cycleStartDay?: number;
   isArchived: boolean;
   sortOrder: number;
   createdAt: string;
@@ -140,6 +141,10 @@ export interface AppSettings {
   pinHash: string | null;
   pinSalt: string | null;
   autoLockMinutes: number;
+  biometricEnabled?: boolean;
+  dailyReminderEnabled?: boolean;
+  dailyReminderTime?: string;
+  billReminderH1Enabled?: boolean;
   lastBackupAt: string | null;
   onboardingCompleted: boolean;
   schemaVersion: number;
@@ -193,6 +198,133 @@ export interface MonthlyTrendPoint {
   income: number;
   expense: number;
   net: number;
+}
+
+export type PendingCaptureSource = 'chat' | 'paste' | 'share' | 'notification';
+
+export interface PendingCaptureItem {
+  id: string;
+  bookId: string;
+  type: TransactionType;
+  amount: number;
+  walletId: string;
+  toWalletId: string | null;
+  categoryId: string | null;
+  date: string;
+  time: string;
+  note: string;
+  source: PendingCaptureSource;
+  sourceLabel?: string;
+  rawText?: string;
+  cardLastFour?: string;
+  fingerprint: string;
+  createdAt: string;
+}
+
+export interface BudgetCycleWindow {
+  anchorMonth: string;
+  cycleStartDay: number;
+  startDate: string;
+  endDate: string;
+  label: string;
+  shortLabel: string;
+  totalDays: number;
+  daysElapsed: number;
+  daysRemaining: number;
+  isCurrentCycle: boolean;
+}
+
+export interface DailySafeSpendSummary {
+  cycle: BudgetCycleWindow;
+  todayExpense: number;
+  cycleExpense: number;
+  cycleIncome: number;
+  cycleBudgetLimit: number | null;
+  cycleRemaining: number | null;
+  dailyAllowance: number | null;
+  todayRemaining: number | null;
+  todayPercent: number;
+  dailyAvgSpend: number;
+  daysToPayday: number;
+}
+
+export type ReportGranularity = 'week' | 'month' | 'year';
+
+export interface PeriodReportBar {
+  key: string;
+  label: string;
+  amount: number;
+  isCurrent?: boolean;
+}
+
+export interface PeriodReportSummary {
+  granularity: ReportGranularity;
+  flowType: 'expense' | 'income';
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  total: number;
+  txCount: number;
+  avgPerDay: number;
+  maxTx: {
+    id: string;
+    note: string;
+    amount: number;
+    date: string;
+    categoryName: string;
+  } | null;
+  topCategory: CategorySpendItem | null;
+  bars: PeriodReportBar[];
+  categories: CategorySpendItem[];
+}
+
+export interface HistoryPrefillFilter {
+  type?: TransactionType | 'all';
+  walletId?: string | 'all';
+  categoryId?: string | 'all';
+  month?: string | 'all';
+  startDate?: string;
+  endDate?: string;
+  search?: string;
+  label?: string;
+}
+
+export interface QuickPreset {
+  id: string;
+  bookId: string;
+  label: string;
+  type: 'expense' | 'income';
+  amount: number;
+  walletId: string | null;
+  categoryId: string | null;
+  note: string;
+  icon?: string;
+}
+
+export interface DetectedSubscriptionCandidate {
+  key: string;
+  title: string;
+  avgAmount: number;
+  monthCount: number;
+  typicalDay: number;
+  nextEstimatedDate: string;
+  walletId: string;
+  categoryId: string | null;
+  reason: string;
+}
+
+export interface UpcomingBillAlert {
+  rule: RecurringRule;
+  daysUntil: number;
+}
+
+export interface FixedCostAuditSummary {
+  monthlyFixedExpense: number;
+  monthlyFixedIncome: number;
+  activeExpenseRuleCount: number;
+  upcomingH1Alerts: UpcomingBillAlert[];
+  detectedCandidates: DetectedSubscriptionCandidate[];
+  detectedMonthlyEstimate: number;
 }
 
 export interface BackupCounts {

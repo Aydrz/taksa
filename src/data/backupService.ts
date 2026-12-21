@@ -11,6 +11,7 @@ const bookSchema = z.object({
   name: z.string().min(1),
   currency: z.string().min(1),
   icon: z.string(),
+  cycleStartDay: safeInt.min(1).max(28).optional(),
   isArchived: z.boolean(),
   sortOrder: safeInt,
   createdAt: z.string(),

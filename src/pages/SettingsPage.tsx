@@ -1,10 +1,14 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Archive,
   ArrowsClockwise,
+  BellRinging,
   CheckCircle,
+  ClipboardText,
+  Clock,
   DownloadSimple,
   FileCsv,
+  Fingerprint,
   Lock,
   Palette,
   Plus,
@@ -24,6 +28,18 @@ import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
 import type { BackupPayloadV1, CategoryType, ThemePreference } from '../types/finance';
 import { isNativeAndroid } from '../utils/nativeAndroid';
+import {
+  authenticateWithNativeBiometric,
+  getNativeBiometricStatus,
+  requestLocalReminderPermission,
+  type BiometricStatus,
+} from '../utils/nativeDeviceBridge';
+import {
+  getNativeNotifStatus,
+  openAndroidNotificationAccessSettings,
+  setAndroidNotifCaptureEnabled,
+  type NativeNotifStatus,
+} from '../utils/nativeNotifBridge';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { AVAILABLE_ICON_NAMES, CategoryIcon } from '../components/ui/CategoryIcon';
@@ -38,7 +54,9 @@ export function SettingsPage() {
     wallets,
     categories,
     transactions,
+    pendingCaptures,
     selectedMonth,
+    setPendingReviewOpen,
     setTheme,
     createCategory,
     updateCategory,
@@ -70,6 +88,104 @@ export function SettingsPage() {
   const saveCategoryAction = useAsyncAction();
   const savePinAction = useAsyncAction();
   const categoryRowAction = useKeyedAsyncAction();
+  const [notifStatus, setNotifStatus] = useState<NativeNotifStatus | null>(null);
+  const [biometricStatus, setBiometricStatus] = useState<BiometricStatus | null>(null);
+  const [togglingNotif, setTogglingNotif] = useState(false);
+  const [togglingBio, setTogglingBio] = useState(false);
+  const nativeAndroid = isNativeAndroid();
+
+  const refreshNotifStatus = useCallback(async () => {
+    const bio = await getNativeBiometricStatus();
+    setBiometricStatus(bio);
+    if (!nativeAndroid) return;
+    const status = await getNativeNotifStatus();
+    setNotifStatus(status);
+  }, [nativeAndroid]);
+
+  useEffect(() => {
+    void refreshNotifStatus();
+    if (!nativeAndroid) return;
+    const onFocus = () => {
+      void refreshNotifStatus();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [nativeAndroid, refreshNotifStatus]);
+
+  const handleToggleBiometric = async () => {
+    if (togglingBio || !settings?.pinEnabled) return;
+    const next = !settings.biometricEnabled;
+    if (!nativeAndroid || !biometricStatus?.available) {
+      notify(biometricStatus?.label || 'Biometrik tersedia di aplikasi Android APK.');
+      return;
+    }
+    setTogglingBio(true);
+    try {
+      if (next) {
+        const res = await authenticateWithNativeBiometric(
+          'Konfirmasi sidik jari atau wajah untuk mengaktifkan buka kunci biometrik',
+        );
+        if (!res.authenticated) {
+          notify(res.error || 'Aktivasi biometrik dibatalkan.');
+          return;
+        }
+      }
+      await updateSecuritySettings({ biometricEnabled: next });
+      notify(next ? 'Buka kunci biometrik diaktifkan.' : 'Buka kunci biometrik dimatikan.');
+    } finally {
+      setTogglingBio(false);
+    }
+  };
+
+  const handleToggleDailyReminder = async () => {
+    const next = !settings?.dailyReminderEnabled;
+    if (next) {
+      await requestLocalReminderPermission();
+    }
+    await updateSecuritySettings({
+      dailyReminderEnabled: next,
+      dailyReminderTime: settings?.dailyReminderTime || '21:00',
+    });
+    notify(
+      next
+        ? `Pengingat harian diatur pukul ${settings?.dailyReminderTime || '21:00'}.`
+        : 'Pengingat harian dimatikan.',
+    );
+  };
+
+  const handleToggleBillH1Reminder = async () => {
+    const next = !(settings?.billReminderH1Enabled ?? true);
+    if (next) {
+      await requestLocalReminderPermission();
+    }
+    await updateSecuritySettings({ billReminderH1Enabled: next });
+    notify(next ? 'Pengingat tagihan H-1 diaktifkan.' : 'Pengingat tagihan H-1 dimatikan.');
+  };
+
+  const handleToggleNativeNotif = async () => {
+    if (!nativeAndroid || togglingNotif) return;
+    setTogglingNotif(true);
+    try {
+      const next = !(notifStatus?.captureEnabled ?? false);
+      const saved = await setAndroidNotifCaptureEnabled(next);
+      setNotifStatus((prev) =>
+        prev
+          ? { ...prev, captureEnabled: saved }
+          : { supported: true, permissionGranted: false, captureEnabled: saved, bufferedCount: 0 },
+      );
+      notify(
+        saved
+          ? 'Penangkapan notifikasi bank lokal diaktifkan.'
+          : 'Penangkapan notifikasi bank lokal dimatikan.',
+      );
+    } finally {
+      setTogglingNotif(false);
+    }
+  };
   const {
     installed,
     autoCheckEnabled,
@@ -363,27 +479,236 @@ export function SettingsPage() {
           </button>
 
           {settings?.pinEnabled ? (
-            <div className="flex items-center gap-2 text-xs text-muted w-full sm:w-auto">
-              <label htmlFor="autolock-min" className="shrink-0">
-                Kunci otomatis:
-              </label>
-              <TaksaSelect
-                id="autolock-min"
-                label="Kunci otomatis"
-                sheetTitle="Waktu Kunci Otomatis"
-                value={String(settings.autoLockMinutes)}
-                onChange={(val) => void updateSecuritySettings({ autoLockMinutes: Number(val) })}
-                className="min-w-[175px]"
-                options={[
-                  { value: '1', label: '1 menit', description: 'Kunci cepat setelah keluar aplikasi' },
-                  { value: '5', label: '5 menit', description: 'Seimbang untuk pemakaian harian' },
-                  { value: '15', label: '15 menit', description: 'Jeda lebih lama saat berpindah aplikasi' },
-                  { value: '0', label: 'Hanya saat dibuka ulang', description: 'Tidak mengunci otomatis saat minimalkan' },
-                ]}
-              />
+            <div className="flex flex-col gap-2.5 w-full pt-1">
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Fingerprint size={18} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink">Buka dengan Sidik Jari / Wajah</p>
+                    <p className="text-[11px] text-muted truncate">
+                      {biometricStatus?.label ?? 'BiometricPrompt lokal perangkat'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  disabled={togglingBio || !biometricStatus?.available}
+                  aria-checked={Boolean(settings.biometricEnabled)}
+                  aria-label="Buka kunci dengan sidik jari atau wajah"
+                  onClick={() => void handleToggleBiometric()}
+                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 disabled:opacity-45 ${
+                    settings.biometricEnabled
+                      ? 'bg-[#8538FD]'
+                      : 'bg-surface border border-[var(--taksa-border-subtle)]'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                      settings.biometricEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-muted w-full sm:w-auto">
+                <label htmlFor="autolock-min" className="shrink-0">
+                  Kunci otomatis:
+                </label>
+                <TaksaSelect
+                  id="autolock-min"
+                  label="Kunci otomatis"
+                  sheetTitle="Waktu Kunci Otomatis"
+                  value={String(settings.autoLockMinutes)}
+                  onChange={(val) => void updateSecuritySettings({ autoLockMinutes: Number(val) })}
+                  className="min-w-[175px]"
+                  options={[
+                    { value: '1', label: '1 menit', description: 'Kunci cepat setelah keluar aplikasi' },
+                    { value: '5', label: '5 menit', description: 'Seimbang untuk pemakaian harian' },
+                    { value: '15', label: '15 menit', description: 'Jeda lebih lama saat berpindah aplikasi' },
+                    { value: '0', label: 'Hanya saat dibuka ulang', description: 'Tidak mengunci otomatis saat minimalkan' },
+                  ]}
+                />
+              </div>
             </div>
           ) : null}
         </div>
+      </section>
+
+      {/* Daily Local Reminder & Android Home Screen Shortcuts */}
+      <section aria-label="Pengingat lokal harian dan pintasan" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-center gap-2.5">
+          <Clock size={19} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+          <div>
+            <h2 className="text-sm font-semibold text-ink">Pengingat Lokal & Pintasan</h2>
+            <p className="text-xs text-muted">
+              Notifikasi lokal tanpa server push jika hari ini belum ada catatan atau ada tagihan H-1.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-ink">Pengingat catat harian</p>
+            <p className="text-[11px] text-muted">Hanya muncul bila hari itu belum mencatat transaksi</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings?.dailyReminderEnabled)}
+            aria-label="Aktifkan pengingat catat harian"
+            onClick={() => void handleToggleDailyReminder()}
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              settings?.dailyReminderEnabled
+                ? 'bg-[#8538FD]'
+                : 'bg-surface border border-[var(--taksa-border-subtle)]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                settings?.dailyReminderEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {settings?.dailyReminderEnabled ? (
+          <div className="flex items-center justify-between gap-3 px-1">
+            <label htmlFor="daily-reminder-time" className="text-xs text-muted">
+              Jam pengingat harian
+            </label>
+            <input
+              id="daily-reminder-time"
+              type="time"
+              value={settings.dailyReminderTime || '21:00'}
+              onChange={(e) =>
+                void updateSecuritySettings({ dailyReminderTime: e.target.value || '21:00' })
+              }
+              className="min-h-[40px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3 text-xs font-semibold taksa-num text-ink"
+            />
+          </div>
+        ) : null}
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-ink">Pengingat tagihan rutin H-1</p>
+            <p className="text-[11px] text-muted">Mengingatkan 1 hari sebelum tagihan bulanan jatuh tempo</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings?.billReminderH1Enabled ?? true}
+            aria-label="Aktifkan pengingat tagihan H-1"
+            onClick={() => void handleToggleBillH1Reminder()}
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              (settings?.billReminderH1Enabled ?? true)
+                ? 'bg-[#8538FD]'
+                : 'bg-surface border border-[var(--taksa-border-subtle)]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                (settings?.billReminderH1Enabled ?? true) ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <p className="text-[11px] text-muted px-0.5">
+          Pintasan Android: tekan tahan ikon Taksa di layar utama HP untuk langsung membuka Catat Cepat, Scan Struk, atau Transfer.
+        </p>
+      </section>
+
+      {/* Local Bank Notification & Share Capture */}
+      <section aria-label="Tangkap notifikasi bank lokal" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BellRinging size={19} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-ink">Tangkap Notifikasi Bank (Lokal)</h2>
+              <p className="text-xs text-muted">
+                Proses teks mutasi bank dan e-wallet di perangkat. Pesan OTP dan PIN otomatis dilewati.
+              </p>
+            </div>
+          </div>
+          {pendingCaptures.length > 0 ? (
+            <span className="taksa-num text-xs font-semibold px-2.5 py-1 rounded-full bg-[#8538FD]/16 text-primary shrink-0">
+              {pendingCaptures.length} perlu dicek
+            </span>
+          ) : null}
+        </div>
+
+        {nativeAndroid ? (
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 py-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-ink">Tangkap notifikasi bank otomatis</p>
+                <p className="text-[11px] text-muted">
+                  Status izin Android:{' '}
+                  <span
+                    className={
+                      notifStatus?.permissionGranted ? 'text-success font-semibold' : 'text-muted'
+                    }
+                  >
+                    {notifStatus?.permissionGranted ? 'Izin Aktif' : 'Belum Diizinkan'}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                disabled={togglingNotif}
+                aria-checked={Boolean(notifStatus?.captureEnabled)}
+                aria-label="Tangkap notifikasi bank otomatis"
+                onClick={() => void handleToggleNativeNotif()}
+                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 disabled:opacity-60 ${
+                  notifStatus?.captureEnabled
+                    ? 'bg-[#8538FD]'
+                    : 'bg-surface border border-[var(--taksa-border-subtle)]'
+                }`}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                    notifStatus?.captureEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => void openAndroidNotificationAccessSettings()}
+                className="min-h-[44px] px-4 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD] inline-flex items-center gap-1.5"
+              >
+                <ShieldCheck size={16} weight="duotone" aria-hidden="true" />
+                Buka Izin Notifikasi Android
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingReviewOpen(true)}
+                className="taksa-cta-pill min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <ClipboardText size={16} weight="duotone" aria-hidden="true" />
+                Tempel Teks & Antrean
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setPendingReviewOpen(true)}
+              className="taksa-cta-pill min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <ClipboardText size={16} weight="duotone" aria-hidden="true" />
+              Tempel Teks & Buka Antrean
+            </button>
+            <span className="text-[11px] text-muted">
+              Di Android APK, teks mutasi juga bisa dikirim lewat menu Bagikan ke Taksa.
+            </span>
+          </div>
+        )}
       </section>
 
       {/* App Update Checker */}

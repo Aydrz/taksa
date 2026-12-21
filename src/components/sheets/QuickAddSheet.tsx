@@ -1,16 +1,41 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowsDownUp, CaretDoubleRight, CaretDown, Trash } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  ArrowsDownUp,
+  Calculator,
+  Camera,
+  CaretDoubleRight,
+  CaretDown,
+  ChatText,
+  ListChecks,
+  Microphone,
+  StopCircle,
+  Trash,
+  X,
+} from '@phosphor-icons/react';
 import { currentTimeLocal, DEFAULT_CATEGORY_TEMPLATES, todayIsoLocal } from '../../data/defaultSeeds';
+import {
+  evaluateQuickMath,
+  parseSmartEntryText,
+  type ParsedSmartTransaction,
+} from '../../data/smartParser';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { useTaksa } from '../../hooks/useTaksaStore';
 import type { Category, TransactionType } from '../../types/finance';
 import { formatMoney, formatNumberInput, parseNumberInput } from '../../utils/format';
+import { startVoiceLedgerSession, type VoiceSessionHandle } from '../../utils/voiceLedger';
 import { ActionButton } from '../ui/ActionButton';
 import { BottomSheet } from '../ui/BottomSheet';
 import { CategoryIcon } from '../ui/CategoryIcon';
+import { QuickNumpad } from '../ui/QuickNumpad';
+import { TaksaSelect } from '../ui/TaksaSelect';
 import { WalletAvatar } from '../wallet/WalletAvatar';
 
 const QUICK_AMOUNTS = [10_000, 20_000, 50_000, 100_000];
+const CHAT_EXAMPLES = [
+  'bensin 30rb, es teh 5rb',
+  'makan siang warteg 18rb',
+  'gaji masuk 8,5jt',
+];
 
 const DEFAULT_CATEGORY_ORDER = new Map<string, number>(
   DEFAULT_CATEGORY_TEMPLATES.map((tpl, idx) => [`${tpl.type}:${tpl.name}`, idx]),
@@ -29,17 +54,26 @@ export function QuickAddSheet() {
   const {
     quickAddOpen,
     quickAddMode,
+    quickAddInitialTab,
     editingTransaction,
     closeQuickAdd,
     wallets,
     categories,
+    transactions,
     activeBook,
     saveTransaction,
+    saveMultipleTransactions,
+    stageFromNotificationText,
+    setPendingReviewOpen,
+    setReceiptScanOpen,
     deleteTransactionWithUndo,
   } = useTaksa();
 
+  const [entryTab, setEntryTab] = useState<'form' | 'chat'>('form');
   const [type, setType] = useState<TransactionType>('expense');
   const [amountText, setAmountText] = useState('');
+  const [mathExpr, setMathExpr] = useState('');
+  const [showNumpad, setShowNumpad] = useState(false);
   const [walletId, setWalletId] = useState('');
   const [toWalletId, setToWalletId] = useState('');
   const [adminFeeText, setAdminFeeText] = useState('');
@@ -47,6 +81,10 @@ export function QuickAddSheet() {
   const [date, setDate] = useState(todayIsoLocal());
   const [time, setTime] = useState(currentTimeLocal());
   const [note, setNote] = useState('');
+  const [chatText, setChatText] = useState('');
+  const [voiceListening, setVoiceListening] = useState(false);
+  const voiceRef = useRef<VoiceSessionHandle | null>(null);
+  const [draftItems, setDraftItems] = useState<ParsedSmartTransaction[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [openPicker, setOpenPicker] = useState<'from' | 'to' | null>(null);
   const [swapSpin, setSwapSpin] = useState(false);
@@ -56,8 +94,10 @@ export function QuickAddSheet() {
 
   const latestWalletsRef = useRef(wallets);
   const latestCategoriesRef = useRef(categories);
+  const latestTransactionsRef = useRef(transactions);
   latestWalletsRef.current = wallets;
   latestCategoriesRef.current = categories;
+  latestTransactionsRef.current = transactions;
 
   const activeCategories = useMemo(
     () =>
@@ -73,9 +113,18 @@ export function QuickAddSheet() {
     const currentCategories = latestCategoriesRef.current;
     setFormError(null);
     setOpenPicker(null);
+    setShowNumpad(false);
+    voiceRef.current?.stop();
+    voiceRef.current = null;
+    setVoiceListening(false);
+    setChatText('');
+    setDraftItems([]);
     if (editingTransaction) {
+      setEntryTab('form');
       setType(editingTransaction.type);
-      setAmountText(formatNumberInput(String(editingTransaction.amount)));
+      const formatted = formatNumberInput(String(editingTransaction.amount));
+      setAmountText(formatted);
+      setMathExpr(formatted);
       setWalletId(editingTransaction.walletId);
       setToWalletId(editingTransaction.toWalletId ?? currentWallets[1]?.id ?? '');
       setAdminFeeText(editingTransaction.adminFee > 0 ? formatNumberInput(String(editingTransaction.adminFee)) : '');
@@ -85,8 +134,10 @@ export function QuickAddSheet() {
       setNote(editingTransaction.note);
     } else {
       const nextType = quickAddMode;
+      setEntryTab(quickAddInitialTab);
       setType(nextType);
       setAmountText('');
+      setMathExpr('');
       setWalletId(currentWallets[0]?.id ?? '');
       setToWalletId(currentWallets[1]?.id ?? currentWallets[0]?.id ?? '');
       setAdminFeeText('');
@@ -98,7 +149,7 @@ export function QuickAddSheet() {
       setTime(currentTimeLocal());
       setNote('');
     }
-  }, [quickAddOpen, quickAddMode, editingTransaction]);
+  }, [quickAddOpen, quickAddMode, quickAddInitialTab, editingTransaction]);
 
   useEffect(() => {
     if (type === 'transfer') return;
@@ -109,8 +160,92 @@ export function QuickAddSheet() {
 
   const handleQuickIncrement = (delta: number) => {
     const current = parseNumberInput(amountText);
-    setAmountText(formatNumberInput(String(current + delta)));
+    const nextFormatted = formatNumberInput(String(current + delta));
+    setAmountText(nextFormatted);
+    setMathExpr(nextFormatted);
     setFormError(null);
+  };
+
+  const runChatParse = (raw: string) => {
+    setFormError(null);
+    const parsed = parseSmartEntryText(raw, {
+      bookId: activeBook?.id ?? '',
+      wallets: latestWalletsRef.current,
+      categories: latestCategoriesRef.current,
+      transactions: latestTransactionsRef.current,
+      defaultDate: date,
+      defaultTime: time,
+      source: 'chat',
+    });
+    setDraftItems(parsed);
+    if (raw.trim() && parsed.length === 0) {
+      setFormError('Cantumkan nominal, misal "kopi 18rb" atau "gaji masuk 8,5jt".');
+    }
+  };
+
+  const handleChatKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      runChatParse(chatText);
+    }
+  };
+
+  const handleSaveDrafts = async () => {
+    if (isBusy) return;
+    setFormError(null);
+    const itemsToSave =
+      draftItems.length > 0
+        ? draftItems
+        : parseSmartEntryText(chatText, {
+            bookId: activeBook?.id ?? '',
+            wallets: latestWalletsRef.current,
+            categories: latestCategoriesRef.current,
+            transactions: latestTransactionsRef.current,
+            defaultDate: date,
+            defaultTime: time,
+            source: 'chat',
+          });
+
+    if (itemsToSave.length === 0) {
+      setFormError('Tulis minimal satu transaksi beserta nominalnya.');
+      return;
+    }
+
+    const saved = await saveAction.run(async () => {
+      try {
+        await saveMultipleTransactions(
+          itemsToSave.map((item) => ({
+            type: item.type,
+            amount: item.amount,
+            walletId: item.walletId || wallets[0]?.id || '',
+            toWalletId: item.type === 'transfer' ? item.toWalletId : null,
+            adminFee: 0,
+            categoryId: item.type === 'transfer' ? null : item.categoryId,
+            date: item.date,
+            time: item.time,
+            note: item.note,
+          })),
+        );
+        return true;
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : 'Gagal menyimpan transaksi.');
+        return false;
+      }
+    });
+    if (saved) {
+      closeQuickAdd();
+    }
+  };
+
+  const handleStageToPending = async () => {
+    if (isBusy || !chatText.trim()) return;
+    const added = await saveAction.run(() => stageFromNotificationText(chatText, 'chat', 'Catat Cepat'));
+    if ((added ?? 0) > 0) {
+      closeQuickAdd();
+      setPendingReviewOpen(true);
+    } else {
+      setFormError('Nominal tidak ditemukan atau pesan berisi kode keamanan/OTP.');
+    }
   };
 
   const handleSwapWallets = () => {
@@ -123,7 +258,10 @@ export function QuickAddSheet() {
     e.preventDefault();
     if (isBusy) return;
     setFormError(null);
-    const amount = parseNumberInput(amountText);
+    const evaluatedMath = /[+\-×÷*/]/.test(mathExpr.replace(/^-/, ''))
+      ? evaluateQuickMath(mathExpr)
+      : null;
+    const amount = evaluatedMath ?? parseNumberInput(amountText);
     if (amount <= 0) {
       setFormError('Masukkan nominal lebih dari 0.');
       return;
@@ -191,9 +329,306 @@ export function QuickAddSheet() {
       open={quickAddOpen}
       onClose={closeQuickAdd}
       busy={isBusy}
-      title={editingTransaction ? 'Ubah Transaksi' : type === 'transfer' ? 'Transfer Dompet' : 'Catat Transaksi'}
+      title={
+        editingTransaction
+          ? 'Ubah Transaksi'
+          : entryTab === 'chat'
+            ? 'Catat Cepat'
+            : type === 'transfer'
+              ? 'Transfer Dompet'
+              : 'Catat Transaksi'
+      }
       subtitle={activeBook ? `Buku ${activeBook.name}` : undefined}
     >
+      {!editingTransaction ? (
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] mb-3.5">
+          <button
+            type="button"
+            disabled={isBusy}
+            aria-pressed={entryTab === 'form'}
+            onClick={() => {
+              setEntryTab('form');
+              setFormError(null);
+            }}
+            className={`min-h-[38px] rounded-full text-xs font-semibold transition-[background-color,color] ${
+              entryTab === 'form' ? 'bg-ink text-bg' : 'text-muted hover:text-ink'
+            }`}
+          >
+            Formulir
+          </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            aria-pressed={entryTab === 'chat'}
+            onClick={() => {
+              setEntryTab('chat');
+              setFormError(null);
+            }}
+            className={`min-h-[38px] rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1 transition-[background-color,color] ${
+              entryTab === 'chat' ? 'bg-ink text-bg' : 'text-muted hover:text-ink'
+            }`}
+          >
+            <ChatText size={13} weight="duotone" aria-hidden="true" />
+            Kalimat
+          </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              closeQuickAdd();
+              setReceiptScanOpen(true);
+            }}
+            className="min-h-[38px] rounded-full text-xs font-semibold text-muted hover:text-ink inline-flex items-center justify-center gap-1 transition-colors"
+          >
+            <Camera size={13} weight="duotone" aria-hidden="true" />
+            Scan Struk
+          </button>
+        </div>
+      ) : null}
+
+      {entryTab === 'chat' && !editingTransaction ? (
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="quick-chat-input" className="text-xs font-medium text-muted">
+                Tulis atau ucapkan transaksi (pisahkan koma)
+              </label>
+              <button
+                type="button"
+                aria-pressed={voiceListening}
+                onClick={() => {
+                  if (voiceListening) {
+                    voiceRef.current?.stop();
+                    voiceRef.current = null;
+                    setVoiceListening(false);
+                    return;
+                  }
+                  setFormError(null);
+                  setVoiceListening(true);
+                  voiceRef.current = startVoiceLedgerSession({
+                    onInterim: (text) => setChatText(text),
+                    onFinal: (normalized) => {
+                      setChatText(normalized);
+                      runChatParse(normalized);
+                      setVoiceListening(false);
+                      voiceRef.current = null;
+                    },
+                    onError: (msg) => {
+                      setFormError(msg);
+                      setVoiceListening(false);
+                      voiceRef.current = null;
+                    },
+                    onEnd: () => {
+                      setVoiceListening(false);
+                      voiceRef.current = null;
+                    },
+                  });
+                }}
+                className={`min-h-[32px] px-2.5 rounded-[10px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  voiceListening
+                    ? 'bg-danger text-white'
+                    : 'bg-surface-alt border border-[var(--taksa-border-subtle)] text-ink hover:border-[#8538FD]/50'
+                }`}
+              >
+                {voiceListening ? (
+                  <>
+                    <StopCircle size={14} weight="fill" aria-hidden="true" />
+                    Stop
+                  </>
+                ) : (
+                  <>
+                    <Microphone size={14} weight="duotone" aria-hidden="true" />
+                    Suara
+                  </>
+                )}
+              </button>
+            </div>
+            <textarea
+              id="quick-chat-input"
+              rows={3}
+              autoFocus
+              value={chatText}
+              onChange={(e) => {
+                const next = e.target.value;
+                setChatText(next);
+                setFormError(null);
+                if (next.trim().length >= 3) {
+                  const preview = parseSmartEntryText(next, {
+                    bookId: activeBook?.id ?? '',
+                    wallets,
+                    categories,
+                    transactions,
+                    defaultDate: date,
+                    defaultTime: time,
+                    source: 'chat',
+                  });
+                  setDraftItems(preview);
+                } else {
+                  setDraftItems([]);
+                }
+              }}
+              onKeyDown={handleChatKeyDown}
+              placeholder="Misal: bensin 30rb gopay, es teh 5rb tunai atau gaji masuk 8,5jt"
+              className="w-full rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-[#8538FD]"
+            />
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {CHAT_EXAMPLES.map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => {
+                    setChatText(sample);
+                    runChatParse(sample);
+                  }}
+                  className="min-h-[32px] px-2.5 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-[11px] text-muted hover:text-ink hover:border-[#8538FD]/50 transition-colors"
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {draftItems.length > 0 ? (
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted">
+                  Pratinjau ({draftItems.length} transaksi)
+                </p>
+                <span className="text-[11px] text-muted">Ketuk kategori/dompet untuk ubah</span>
+              </div>
+              {draftItems.map((item) => {
+                const catList = sortCategoriesByTemplateOrder(
+                  categories.filter(
+                    (c) => !c.isArchived && c.type === (item.type === 'income' ? 'income' : 'expense'),
+                  ),
+                );
+                const signed = item.type === 'income' ? item.amount : -item.amount;
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3 flex flex-col gap-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-ink truncate">{item.note}</p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftItems((prev) =>
+                              prev.map((d) => {
+                                if (d.id !== item.id || d.type === 'transfer') return d;
+                                const nextType = d.type === 'income' ? 'expense' : 'income';
+                                const fallbackCat =
+                                  categories.find((c) => !c.isArchived && c.type === nextType)?.id ?? null;
+                                return { ...d, type: nextType, categoryId: fallbackCat };
+                              }),
+                            )
+                          }
+                          className="text-[11px] text-muted hover:text-primary mt-0.5"
+                        >
+                          {item.type === 'income'
+                            ? 'Pemasukan (ketuk ubah)'
+                            : item.type === 'transfer'
+                              ? 'Transfer'
+                              : 'Pengeluaran (ketuk ubah)'}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`taksa-num text-sm font-semibold ${
+                            item.type === 'income'
+                              ? 'text-success'
+                              : item.type === 'transfer'
+                                ? 'text-ink'
+                                : 'text-danger'
+                          }`}
+                        >
+                          {item.type === 'transfer'
+                            ? formatMoney(item.amount, currency)
+                            : formatMoney(signed, currency, { signed: true })}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Hapus ${item.note} dari pratinjau`}
+                          onClick={() => setDraftItems((prev) => prev.filter((d) => d.id !== item.id))}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-muted hover:text-danger hover:bg-danger/10"
+                        >
+                          <X size={13} weight="bold" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {item.type !== 'transfer' ? (
+                        <TaksaSelect
+                          ariaLabel={`Kategori ${item.note}`}
+                          sheetTitle="Pilih Kategori"
+                          value={item.categoryId ?? catList[0]?.id ?? ''}
+                          onChange={(val) =>
+                            setDraftItems((prev) =>
+                              prev.map((d) => (d.id === item.id ? { ...d, categoryId: val } : d)),
+                            )
+                          }
+                          options={catList.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                            icon: <CategoryIcon name={c.icon} size={15} color={c.color} />,
+                          }))}
+                        />
+                      ) : null}
+
+                      <TaksaSelect
+                        ariaLabel={`Dompet ${item.note}`}
+                        sheetTitle="Pilih Dompet"
+                        value={item.walletId || wallets[0]?.id || ''}
+                        onChange={(val) =>
+                          setDraftItems((prev) =>
+                            prev.map((d) => (d.id === item.id ? { ...d, walletId: val } : d)),
+                          )
+                        }
+                        options={wallets.map((w) => ({
+                          value: w.id,
+                          label: w.name,
+                          icon: <WalletAvatar wallet={w} size="sm" />,
+                        }))}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {formError ? (
+            <p role="alert" className="text-xs font-medium text-danger bg-danger/10 rounded-xl px-3.5 py-2.5">
+              {formError}
+            </p>
+          ) : null}
+
+          <ActionButton
+            type="button"
+            loading={saveAction.busy}
+            loadingLabel="Menyimpan..."
+            onClick={() => void handleSaveDrafts()}
+            rightBadge={<CaretDoubleRight size={18} weight="bold" />}
+            className="w-full min-h-[52px] text-sm px-14"
+          >
+            {draftItems.length > 1
+              ? `Simpan Semua (${draftItems.length})`
+              : 'Simpan Transaksi'}
+          </ActionButton>
+
+          <button
+            type="button"
+            disabled={isBusy || !chatText.trim()}
+            onClick={() => void handleStageToPending()}
+            className="min-h-[42px] px-4 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-medium text-muted hover:text-ink inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+          >
+            <ListChecks size={15} weight="duotone" aria-hidden="true" />
+            Simpan ke Antrean Perlu Dicek
+          </button>
+        </div>
+      ) : (
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5">
         <div role="tablist" aria-label="Jenis transaksi" className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)]">
           {(
@@ -402,25 +837,55 @@ export function QuickAddSheet() {
         ) : (
           <>
             <div className="flex flex-col gap-2">
-              <label htmlFor="tx-amount" className="text-xs font-medium text-muted">
-                Nominal ({currency})
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="tx-amount" className="text-xs font-medium text-muted">
+                  Nominal ({currency})
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={showNumpad}
+                  onClick={() => setShowNumpad((prev) => !prev)}
+                  className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+                    showNumpad
+                      ? 'bg-[#8538FD]/16 border-[#8538FD]/50 text-primary'
+                      : 'bg-surface-alt border-[var(--taksa-border-subtle)] text-muted hover:text-ink'
+                  }`}
+                >
+                  <Calculator size={13} weight="duotone" aria-hidden="true" />
+                  <span>{showNumpad ? 'Tutup Kalkulator' : 'Kalkulator'}</span>
+                </button>
+              </div>
               <div className="taksa-card flex items-center gap-2 px-4 py-3">
                 <span className="text-lg font-medium text-muted">{currency === 'IDR' ? 'Rp' : currency}</span>
                 <input
                   id="tx-amount"
                   type="text"
-                  inputMode="numeric"
-                  autoFocus
+                  inputMode={showNumpad ? 'none' : 'numeric'}
+                  autoFocus={!showNumpad}
                   value={amountText}
                   onChange={(e) => {
-                    setAmountText(formatNumberInput(e.target.value));
+                    const formatted = formatNumberInput(e.target.value);
+                    setAmountText(formatted);
+                    setMathExpr(formatted);
                     setFormError(null);
                   }}
                   placeholder="0"
                   className="w-full bg-transparent text-3xl font-semibold taksa-num text-ink focus:outline-none"
                 />
               </div>
+              {showNumpad ? (
+                <QuickNumpad
+                  expression={mathExpr}
+                  disabled={isBusy}
+                  onChangeExpression={(nextExpr, resolved) => {
+                    setMathExpr(nextExpr);
+                    if (resolved !== undefined) {
+                      setAmountText(resolved);
+                    }
+                    setFormError(null);
+                  }}
+                />
+              ) : null}
               <div className="grid grid-cols-4 gap-2">
                 {QUICK_AMOUNTS.map((val) => (
                   <button
@@ -572,6 +1037,7 @@ export function QuickAddSheet() {
           </ActionButton>
         ) : null}
       </form>
+      )}
     </BottomSheet>
   );
 }

@@ -48,6 +48,10 @@ const SETTINGS_KEYS: Array<keyof AppSettings> = [
   'pinHash',
   'pinSalt',
   'autoLockMinutes',
+  'biometricEnabled',
+  'dailyReminderEnabled',
+  'dailyReminderTime',
+  'billReminderH1Enabled',
   'lastBackupAt',
   'onboardingCompleted',
   'schemaVersion',
@@ -152,17 +156,22 @@ export class IndexedDbRepository implements FinanceRepository {
 
   async updateBook(
     id: string,
-    patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>,
+    patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'cycleStartDay' | 'isArchived'>>,
   ): Promise<Book> {
     const existing = await this.db.books.get(id);
     if (!existing) throw new Error('Buku kas tidak ditemukan.');
     const trimmedName = patch.name !== undefined ? patch.name.trim() : existing.name;
     if (!trimmedName) throw new Error('Nama buku kas wajib diisi.');
+    const normalizedCycleStart =
+      patch.cycleStartDay !== undefined
+        ? Math.max(1, Math.min(28, Math.trunc(patch.cycleStartDay)))
+        : existing.cycleStartDay;
     const updated: Book = {
       ...existing,
       ...patch,
       name: trimmedName,
       currency: patch.currency !== undefined ? patch.currency.trim() || existing.currency : existing.currency,
+      ...(normalizedCycleStart !== undefined ? { cycleStartDay: normalizedCycleStart } : {}),
       updatedAt: nowIso(),
     };
     await this.db.books.put(updated);

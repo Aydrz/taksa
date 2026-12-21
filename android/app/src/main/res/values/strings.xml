@@ -4,4 +4,10 @@
     <string name="title_activity_main">Taksa</string>
     <string name="package_name">id.taksa.app</string>
     <string name="custom_url_scheme">id.taksa.app</string>
+    <string name="shortcut_quick_chat_short">Catat Cepat</string>
+    <string name="shortcut_quick_chat_long">Catat transaksi cepat</string>
+    <string name="shortcut_scan_receipt_short">Scan Struk</string>
+    <string name="shortcut_scan_receipt_long">Pindai struk belanja</string>
+    <string name="shortcut_transfer_short">Transfer</string>
+    <string name="shortcut_transfer_long">Transfer antar dompet</string>
 </resources>

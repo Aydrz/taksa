@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Backspace, Lock } from '@phosphor-icons/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Backspace, Fingerprint, Lock } from '@phosphor-icons/react';
 import {
   applyPinFailure,
   getCooldownRemainingSeconds,
@@ -7,10 +7,14 @@ import {
   type PinThrottleState,
 } from '../../data/pinCrypto';
 import { useTaksa } from '../../hooks/useTaksaStore';
+import {
+  authenticateWithNativeBiometric,
+  getNativeBiometricStatus,
+} from '../../utils/nativeDeviceBridge';
 import { LoadingSpinner } from '../ui/ActionButton';
 import { TaksaMark } from '../ui/TaksaMark';
 
-const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'];
 
 export function PinLockOverlay() {
   const { settings, isLocked, unlockApp } = useTaksa();
@@ -23,7 +27,51 @@ export function PinLockOverlay() {
     lockedUntilMs: null,
   });
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
   const verifyLockRef = useRef(false);
+  const autoPromptedRef = useRef(false);
+
+  const triggerBiometricUnlock = useCallback(async () => {
+    if (bioBusy || verifyLockRef.current) return;
+    setBioBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await authenticateWithNativeBiometric();
+      if (res.authenticated) {
+        setDigits('');
+        setThrottle({ failedAttempts: 0, lockedUntilMs: null });
+        unlockApp();
+      } else if (res.error) {
+        setErrorMsg(res.error);
+      }
+    } finally {
+      setBioBusy(false);
+    }
+  }, [bioBusy, unlockApp]);
+
+  useEffect(() => {
+    if (!isLocked) {
+      autoPromptedRef.current = false;
+      return;
+    }
+    if (!settings?.biometricEnabled) {
+      setBiometricReady(false);
+      return;
+    }
+    let active = true;
+    void getNativeBiometricStatus().then((status) => {
+      if (!active) return;
+      setBiometricReady(status.available);
+      if (status.available && !autoPromptedRef.current) {
+        autoPromptedRef.current = true;
+        void triggerBiometricUnlock();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLocked, settings?.biometricEnabled, triggerBiometricUnlock]);
 
   useEffect(() => {
     if (!throttle.lockedUntilMs) return;
@@ -92,7 +140,6 @@ export function PinLockOverlay() {
       aria-labelledby="pin-lock-title"
       className="taksa-page-enter fixed inset-0 z-50 bg-bg text-ink flex flex-col items-center justify-center px-6 py-8 overflow-hidden"
     >
-      <div aria-hidden="true" className="taksa-ambient-orb-a opacity-80" />
       <div className="relative z-10 w-full max-w-[340px] flex flex-col items-center">
         <div className="w-14 h-14 rounded-2xl bg-surface border border-[var(--taksa-border-subtle)] flex items-center justify-center mb-4">
           <TaksaMark size={30} />
@@ -144,7 +191,25 @@ export function PinLockOverlay() {
 
         <div className="grid grid-cols-3 gap-3 w-full">
           {DIGITS.map((k, idx) => {
-            if (k === '') return <span key={idx} aria-hidden="true" />;
+            if (k === 'bio') {
+              if (!biometricReady) return <span key={idx} aria-hidden="true" />;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  disabled={bioBusy || verifying}
+                  onClick={() => void triggerBiometricUnlock()}
+                  aria-label="Buka kunci dengan sidik jari atau wajah"
+                  className="h-16 rounded-2xl bg-surface border border-[var(--taksa-border-subtle)] flex items-center justify-center text-primary hover:bg-surface-alt active:scale-95 disabled:opacity-40 transition-[transform,background-color,opacity] duration-150"
+                >
+                  {bioBusy ? (
+                    <LoadingSpinner size={18} />
+                  ) : (
+                    <Fingerprint size={24} weight="duotone" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            }
             if (k === 'del') {
               return (
                 <button

@@ -9,12 +9,36 @@ import {
   type ReactNode,
 } from 'react';
 import { currentMonthLocal, currentTimeLocal, todayIsoLocal } from '../data/defaultSeeds';
+import { resolveActiveCycleMonth } from '../data/balanceEngine';
 import { financeRepository } from '../data/indexedDbRepository';
+import {
+  addQuickPreset,
+  ensureBookQuickPresets,
+  removeQuickPreset,
+} from '../data/quickPresets';
+import {
+  appendPendingCaptures,
+  parseBankNotificationText,
+  readPendingCaptures,
+  toPendingCaptureItem,
+  writePendingCaptures,
+} from '../data/smartParser';
 import {
   registerNativeBackHandler,
   requestPersistentLocalStorage,
   syncNativeStatusBar,
 } from '../utils/nativeAndroid';
+import {
+  drainAndroidShortcutAction,
+  registerAndroidShortcutListener,
+  syncNativeLocalReminders,
+  type TaksaShortcutAction,
+} from '../utils/nativeDeviceBridge';
+import {
+  drainAndroidCapturedNotifications,
+  drainAndroidSharedTexts,
+  registerNativeCaptureListeners,
+} from '../utils/nativeNotifBridge';
 import type {
   CreateCategoryInput,
   CreateDebtInput,
@@ -32,6 +56,10 @@ import type {
   Budget,
   Category,
   Debt,
+  HistoryPrefillFilter,
+  PendingCaptureItem,
+  PendingCaptureSource,
+  QuickPreset,
   RecurringRule,
   SavingsGoal,
   ThemePreference,
@@ -53,6 +81,7 @@ export type ActiveTab =
 export interface UndoState {
   message: string;
   transactionId?: string;
+  mode?: 'restore' | 'delete';
 }
 
 interface TaksaContextValue {
@@ -77,9 +106,40 @@ interface TaksaContextValue {
   setActiveTab: (tab: ActiveTab) => void;
   quickAddOpen: boolean;
   quickAddMode: 'expense' | 'income' | 'transfer';
+  quickAddInitialTab: 'form' | 'chat';
   editingTransaction: Transaction | null;
-  openQuickAdd: (mode?: 'expense' | 'income' | 'transfer', editTx?: Transaction | null) => void;
+  openQuickAdd: (
+    mode?: 'expense' | 'income' | 'transfer',
+    editTx?: Transaction | null,
+    initialTab?: 'form' | 'chat',
+  ) => void;
   closeQuickAdd: () => void;
+  pendingCaptures: PendingCaptureItem[];
+  pendingReviewOpen: boolean;
+  setPendingReviewOpen: (open: boolean) => void;
+  receiptScanOpen: boolean;
+  setReceiptScanOpen: (open: boolean) => void;
+  quickPresets: QuickPreset[];
+  presetsSheetOpen: boolean;
+  setPresetsSheetOpen: (open: boolean) => void;
+  createQuickPreset: (input: Omit<QuickPreset, 'id' | 'bookId'>) => Promise<void>;
+  deleteQuickPreset: (id: string) => Promise<void>;
+  executeQuickPreset: (preset: QuickPreset) => Promise<void>;
+  stageFromNotificationText: (
+    rawText: string,
+    source?: PendingCaptureSource,
+    sourceLabel?: string,
+  ) => Promise<number>;
+  updatePendingCapture: (
+    id: string,
+    patch: Partial<Pick<PendingCaptureItem, 'walletId' | 'categoryId' | 'note' | 'amount' | 'type'>>,
+  ) => Promise<void>;
+  confirmPendingCapture: (id: string) => Promise<void>;
+  confirmAllPendingCaptures: () => Promise<void>;
+  dismissPendingCapture: (id: string) => Promise<void>;
+  historyPrefill: HistoryPrefillFilter | null;
+  openHistoryFiltered: (filter: HistoryPrefillFilter) => void;
+  clearHistoryPrefill: () => void;
   bookSwitcherOpen: boolean;
   setBookSwitcherOpen: (open: boolean) => void;
   isLocked: boolean;
@@ -92,7 +152,10 @@ interface TaksaContextValue {
 
   switchBook: (bookId: string) => Promise<void>;
   createBook: (name: string, currency?: string, icon?: string, initialBalance?: number) => Promise<Book>;
-  updateBook: (id: string, patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>) => Promise<void>;
+  updateBook: (
+    id: string,
+    patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'cycleStartDay' | 'isArchived'>>,
+  ) => Promise<void>;
   deleteBook: (id: string) => Promise<void>;
   setTheme: (theme: ThemePreference) => Promise<void>;
   togglePrivacyBlur: () => Promise<void>;
@@ -100,6 +163,7 @@ interface TaksaContextValue {
   updateSecuritySettings: (patch: Partial<AppSettings>) => Promise<void>;
 
   saveTransaction: (input: Omit<CreateTransactionInput, 'bookId'>, editId?: string) => Promise<void>;
+  saveMultipleTransactions: (inputs: Array<Omit<CreateTransactionInput, 'bookId'>>) => Promise<void>;
   deleteTransactionWithUndo: (id: string) => Promise<void>;
   createWallet: (input: Omit<CreateWalletInput, 'bookId'>) => Promise<void>;
   updateWallet: (
@@ -169,25 +233,37 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddMode, setQuickAddMode] = useState<'expense' | 'income' | 'transfer'>('expense');
+  const [quickAddInitialTab, setQuickAddInitialTab] = useState<'form' | 'chat'>('form');
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [allPendingCaptures, setAllPendingCaptures] = useState<PendingCaptureItem[]>([]);
+  const [pendingReviewOpen, setPendingReviewOpen] = useState(false);
+  const [receiptScanOpen, setReceiptScanOpen] = useState(false);
+  const [allQuickPresets, setAllQuickPresets] = useState<QuickPreset[]>([]);
+  const [presetsSheetOpen, setPresetsSheetOpen] = useState(false);
+  const [historyPrefill, setHistoryPrefill] = useState<HistoryPrefillFilter | null>(null);
   const [bookSwitcherOpen, setBookSwitcherOpen] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [undoState, setUndoState] = useState<UndoState | null>(null);
 
+  const pendingCapturesRef = useRef<PendingCaptureItem[]>([]);
   const undoTimerRef = useRef<number | null>(null);
   const initialLockCheckedRef = useRef(false);
   const switchLockRef = useRef(false);
+  const syncedCycleBookRef = useRef<string | null>(null);
 
-  const notify = useCallback((message: string, transactionId?: string) => {
-    if (undoTimerRef.current !== null) {
-      window.clearTimeout(undoTimerRef.current);
-    }
-    setUndoState({ message, transactionId });
-    undoTimerRef.current = window.setTimeout(() => {
-      setUndoState(null);
-      undoTimerRef.current = null;
-    }, 5000);
-  }, []);
+  const notify = useCallback(
+    (message: string, transactionId?: string, mode: 'restore' | 'delete' = 'restore') => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+      setUndoState({ message, transactionId, mode });
+      undoTimerRef.current = window.setTimeout(() => {
+        setUndoState(null);
+        undoTimerRef.current = null;
+      }, 5000);
+    },
+    [],
+  );
 
   const dismissUndo = useCallback(() => {
     if (undoTimerRef.current !== null) {
@@ -209,6 +285,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       ruleList,
       goalList,
       debtList,
+      savedPending,
     ] = await Promise.all([
       financeRepository.listBooks(false),
       financeRepository.listWallets(bookId, true),
@@ -218,6 +295,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       financeRepository.listRecurringRules(bookId),
       financeRepository.listGoals(bookId),
       financeRepository.listDebts(bookId),
+      readPendingCaptures(),
     ]);
 
     setSettings(loadedSettings);
@@ -230,6 +308,39 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     setDueReminders(recurringResult.dueReminders);
     setGoals(goalList);
     setDebts(debtList);
+    pendingCapturesRef.current = savedPending;
+    setAllPendingCaptures(savedPending);
+
+    const ensuredPresets = await ensureBookQuickPresets(bookId, walletList, categoryList);
+    setAllQuickPresets(ensuredPresets);
+
+    const activeBookObj = bookList.find((b) => b.id === bookId) ?? bookList[0];
+    if (
+      activeBookObj &&
+      syncedCycleBookRef.current !== `${activeBookObj.id}:${activeBookObj.cycleStartDay ?? 1}`
+    ) {
+      syncedCycleBookRef.current = `${activeBookObj.id}:${activeBookObj.cycleStartDay ?? 1}`;
+      setSelectedMonth(resolveActiveCycleMonth(today, activeBookObj.cycleStartDay ?? 1));
+    }
+
+    // Keep native Android local reminders synchronized with latest transaction date & active bills
+    const latestTxDate =
+      txList.find((t) => t.deletedAt === null)?.date ?? null;
+    const upcomingBills = ruleList
+      .filter((r) => r.isActive && r.type === 'expense')
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        amount: r.amount,
+        dueDate: r.nextRunDate,
+      }));
+    void syncNativeLocalReminders({
+      dailyEnabled: Boolean(loadedSettings.dailyReminderEnabled),
+      dailyTime: loadedSettings.dailyReminderTime || '21:00',
+      billH1Enabled: loadedSettings.billReminderH1Enabled ?? true,
+      lastTxDate: latestTxDate,
+      upcomingBills,
+    });
 
     if (recurringResult.autoCreated.length > 0) {
       notify(`${recurringResult.autoCreated.length} transaksi rutin dicatat otomatis.`);
@@ -268,6 +379,18 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
         setEditingTransaction(null);
         return true;
       }
+      if (presetsSheetOpen) {
+        setPresetsSheetOpen(false);
+        return true;
+      }
+      if (receiptScanOpen) {
+        setReceiptScanOpen(false);
+        return true;
+      }
+      if (pendingReviewOpen) {
+        setPendingReviewOpen(false);
+        return true;
+      }
       if (bookSwitcherOpen) {
         setBookSwitcherOpen(false);
         return true;
@@ -288,7 +411,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       }
       return false;
     });
-  }, [activeTab, bookSwitcherOpen, quickAddOpen]);
+  }, [activeTab, bookSwitcherOpen, pendingReviewOpen, presetsSheetOpen, quickAddOpen, receiptScanOpen]);
 
   useEffect(() => {
     if (!settings || settings.theme !== 'system') return;
@@ -324,10 +447,27 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
 
   const wallets = useMemo(() => allWallets.filter((w) => !w.isArchived), [allWallets]);
 
+  const pendingCaptures = useMemo(
+    () =>
+      allPendingCaptures.filter((item) => item.bookId === (activeBook?.id ?? settings?.activeBookId)),
+    [activeBook?.id, allPendingCaptures, settings?.activeBookId],
+  );
+
+  const quickPresets = useMemo(
+    () =>
+      allQuickPresets.filter((item) => item.bookId === (activeBook?.id ?? settings?.activeBookId)),
+    [activeBook?.id, allQuickPresets, settings?.activeBookId],
+  );
+
   const openQuickAdd = useCallback(
-    (mode: 'expense' | 'income' | 'transfer' = 'expense', editTx: Transaction | null = null) => {
+    (
+      mode: 'expense' | 'income' | 'transfer' = 'expense',
+      editTx: Transaction | null = null,
+      initialTab: 'form' | 'chat' = 'form',
+    ) => {
       setEditingTransaction(editTx);
       setQuickAddMode(editTx ? editTx.type : mode);
+      setQuickAddInitialTab(editTx ? 'form' : initialTab);
       setQuickAddOpen(true);
     },
     [],
@@ -337,6 +477,263 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     setQuickAddOpen(false);
     setEditingTransaction(null);
   }, []);
+
+  const openHistoryFiltered = useCallback((filter: HistoryPrefillFilter) => {
+    setHistoryPrefill(filter);
+    setActiveTab('history');
+  }, []);
+
+  const clearHistoryPrefill = useCallback(() => {
+    setHistoryPrefill(null);
+  }, []);
+
+  const stageFromNotificationText = useCallback(
+    async (
+      rawText: string,
+      source: PendingCaptureSource = 'paste',
+      sourceLabel?: string,
+    ): Promise<number> => {
+      const targetBookId = activeBook?.id ?? settings?.activeBookId;
+      if (!targetBookId) return 0;
+      const parsed = parseBankNotificationText(rawText, {
+        bookId: targetBookId,
+        wallets,
+        categories,
+        transactions,
+        defaultDate: todayIsoLocal(),
+        defaultTime: currentTimeLocal(),
+        source,
+        sourceLabel,
+      });
+      if (parsed.length === 0) return 0;
+      const items = parsed.map((p) => toPendingCaptureItem(targetBookId, p));
+      const { items: nextAll, addedCount } = await appendPendingCaptures(items);
+      pendingCapturesRef.current = nextAll;
+      setAllPendingCaptures(nextAll);
+      if (addedCount > 0) {
+        notify(`${addedCount} transaksi masuk antrean Perlu Dicek.`);
+      }
+      return addedCount;
+    },
+    [activeBook?.id, categories, notify, settings?.activeBookId, transactions, wallets],
+  );
+
+  const updatePendingCapture = useCallback(
+    async (
+      id: string,
+      patch: Partial<Pick<PendingCaptureItem, 'walletId' | 'categoryId' | 'note' | 'amount' | 'type'>>,
+    ) => {
+      const next = pendingCapturesRef.current.map((item) =>
+        item.id === id ? { ...item, ...patch } : item,
+      );
+      pendingCapturesRef.current = next;
+      setAllPendingCaptures(next);
+      await writePendingCaptures(next);
+    },
+    [],
+  );
+
+  const confirmPendingCapture = useCallback(
+    async (id: string) => {
+      if (!settings) return;
+      const target = pendingCapturesRef.current.find((item) => item.id === id);
+      if (!target) return;
+      const fallbackWalletId = wallets[0]?.id ?? '';
+      const resolvedWalletId = wallets.some((w) => w.id === target.walletId)
+        ? target.walletId
+        : fallbackWalletId;
+      if (!resolvedWalletId) return;
+
+      await financeRepository.createTransaction({
+        bookId: target.bookId,
+        type: target.type,
+        amount: target.amount,
+        walletId: resolvedWalletId,
+        toWalletId: target.type === 'transfer' ? target.toWalletId : null,
+        adminFee: 0,
+        categoryId: target.type === 'transfer' ? null : target.categoryId,
+        date: target.date,
+        time: target.time,
+        note: target.note,
+      });
+
+      const remaining = pendingCapturesRef.current.filter((item) => item.id !== id);
+      pendingCapturesRef.current = remaining;
+      setAllPendingCaptures(remaining);
+      await writePendingCaptures(remaining);
+      await loadBookData(settings.activeBookId, settings);
+      notify('Transaksi dikonfirmasi.');
+    },
+    [loadBookData, notify, settings, wallets],
+  );
+
+  const confirmAllPendingCaptures = useCallback(async () => {
+    if (!settings) return;
+    const bookId = activeBook?.id ?? settings.activeBookId;
+    const targets = pendingCapturesRef.current.filter((item) => item.bookId === bookId);
+    if (targets.length === 0) return;
+    const fallbackWalletId = wallets[0]?.id ?? '';
+    if (!fallbackWalletId) return;
+
+    for (const target of targets) {
+      const resolvedWalletId = wallets.some((w) => w.id === target.walletId)
+        ? target.walletId
+        : fallbackWalletId;
+      await financeRepository.createTransaction({
+        bookId: target.bookId,
+        type: target.type,
+        amount: target.amount,
+        walletId: resolvedWalletId,
+        toWalletId: target.type === 'transfer' ? target.toWalletId : null,
+        adminFee: 0,
+        categoryId: target.type === 'transfer' ? null : target.categoryId,
+        date: target.date,
+        time: target.time,
+        note: target.note,
+      });
+    }
+
+    const remaining = pendingCapturesRef.current.filter((item) => item.bookId !== bookId);
+    pendingCapturesRef.current = remaining;
+    setAllPendingCaptures(remaining);
+    await writePendingCaptures(remaining);
+    await loadBookData(settings.activeBookId, settings);
+    notify(`${targets.length} transaksi dikonfirmasi.`);
+  }, [activeBook?.id, loadBookData, notify, settings, wallets]);
+
+  const dismissPendingCapture = useCallback(async (id: string) => {
+    const remaining = pendingCapturesRef.current.filter((item) => item.id !== id);
+    pendingCapturesRef.current = remaining;
+    setAllPendingCaptures(remaining);
+    await writePendingCaptures(remaining);
+  }, []);
+
+  const createQuickPreset = useCallback(
+    async (input: Omit<QuickPreset, 'id' | 'bookId'>) => {
+      const bookId = activeBook?.id ?? settings?.activeBookId;
+      if (!bookId) return;
+      const updated = await addQuickPreset({ ...input, bookId });
+      setAllQuickPresets(updated);
+      notify(`Preset "${input.label.trim()}" ditambahkan.`);
+    },
+    [activeBook?.id, notify, settings?.activeBookId],
+  );
+
+  const deleteQuickPreset = useCallback(
+    async (id: string) => {
+      const updated = await removeQuickPreset(id);
+      setAllQuickPresets(updated);
+      notify('Preset dihapus.');
+    },
+    [notify],
+  );
+
+  const executeQuickPreset = useCallback(
+    async (preset: QuickPreset) => {
+      if (!settings) return;
+      const bookId = activeBook?.id ?? settings.activeBookId;
+      const resolvedWalletId =
+        preset.walletId && wallets.some((w) => w.id === preset.walletId)
+          ? preset.walletId
+          : wallets[0]?.id ?? '';
+      if (!resolvedWalletId) {
+        notify('Tambahkan dompet terlebih dahulu.');
+        return;
+      }
+      const created = await financeRepository.createTransaction({
+        bookId,
+        type: preset.type,
+        amount: preset.amount,
+        walletId: resolvedWalletId,
+        toWalletId: null,
+        adminFee: 0,
+        categoryId: preset.categoryId,
+        date: todayIsoLocal(),
+        time: currentTimeLocal(),
+        note: preset.note || preset.label,
+      });
+      await loadBookData(settings.activeBookId, settings);
+      notify(`"${preset.label}" dicatat.`, created.id, 'delete');
+    },
+    [activeBook?.id, loadBookData, notify, settings, wallets],
+  );
+
+  useEffect(() => {
+    if (loading || isLocked) return;
+    const handleShortcut = (action: TaksaShortcutAction) => {
+      if (action === 'quick-chat') {
+        openQuickAdd('expense', null, 'chat');
+      } else if (action === 'scan-receipt') {
+        setReceiptScanOpen(true);
+      } else if (action === 'transfer') {
+        openQuickAdd('transfer', null, 'form');
+      }
+    };
+
+    void drainAndroidShortcutAction().then((action) => {
+      if (action) handleShortcut(action);
+    });
+    const unsub = registerAndroidShortcutListener(handleShortcut);
+    const onVis = () => {
+      if (!document.hidden) {
+        void drainAndroidShortcutAction().then((action) => {
+          if (action) handleShortcut(action);
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [isLocked, loading, openQuickAdd]);
+
+  useEffect(() => {
+    if (loading || !activeBook || wallets.length === 0) return;
+    const drainNative = async () => {
+      const [notifs, shared] = await Promise.all([
+        drainAndroidCapturedNotifications(),
+        drainAndroidSharedTexts(),
+      ]);
+      for (const n of notifs) {
+        const joined = [n.title, n.text].filter(Boolean).join(' - ');
+        if (joined) {
+          await stageFromNotificationText(joined, 'notification', n.appLabel || undefined);
+        }
+      }
+      for (const s of shared) {
+        if (s.text) {
+          const added = await stageFromNotificationText(s.text, 'share', 'Teks Dibagikan');
+          if (added > 0) setPendingReviewOpen(true);
+        }
+      }
+    };
+
+    void drainNative();
+    const unsub = registerNativeCaptureListeners({
+      onNotification: (n) => {
+        const joined = [n.title, n.text].filter(Boolean).join(' - ');
+        if (joined) {
+          void stageFromNotificationText(joined, 'notification', n.appLabel || undefined);
+        }
+      },
+      onSharedText: (s) => {
+        if (s.text) {
+          void stageFromNotificationText(s.text, 'share', 'Teks Dibagikan').then((added) => {
+            if (added > 0) setPendingReviewOpen(true);
+          });
+        }
+      },
+    });
+    const onVis = () => {
+      if (!document.hidden) void drainNative();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [activeBook, loading, stageFromNotificationText, wallets.length]);
 
   const switchBook = useCallback(
     async (bookId: string) => {
@@ -366,7 +763,10 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   );
 
   const updateBook = useCallback(
-    async (id: string, patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>) => {
+    async (
+      id: string,
+      patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'cycleStartDay' | 'isArchived'>>,
+    ) => {
       await financeRepository.updateBook(id, patch);
       await refreshAll();
       notify('Buku kas diperbarui.');
@@ -424,10 +824,35 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     [activeBook, categories, loadBookData, settings, wallets],
   );
 
-  const updateSecuritySettings = useCallback(async (patch: Partial<AppSettings>) => {
-    const updated = await financeRepository.updateSettings(patch);
-    setSettings(updated);
-  }, []);
+  const updateSecuritySettings = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      const updated = await financeRepository.updateSettings(patch);
+      setSettings(updated);
+      if (
+        patch.dailyReminderEnabled !== undefined ||
+        patch.dailyReminderTime !== undefined ||
+        patch.billReminderH1Enabled !== undefined
+      ) {
+        const latestTxDate = transactions.find((t) => t.deletedAt === null)?.date ?? null;
+        const upcomingBills = recurringRules
+          .filter((r) => r.isActive && r.type === 'expense')
+          .map((r) => ({
+            id: r.id,
+            title: r.title,
+            amount: r.amount,
+            dueDate: r.nextRunDate,
+          }));
+        void syncNativeLocalReminders({
+          dailyEnabled: Boolean(updated.dailyReminderEnabled),
+          dailyTime: updated.dailyReminderTime || '21:00',
+          billH1Enabled: updated.billReminderH1Enabled ?? true,
+          lastTxDate: latestTxDate,
+          upcomingBills,
+        });
+      }
+    },
+    [recurringRules, transactions],
+  );
 
   const saveTransaction = useCallback(
     async (input: Omit<CreateTransactionInput, 'bookId'>, editId?: string) => {
@@ -440,6 +865,22 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
         notify('Transaksi dicatat.');
       }
       await loadBookData(settings.activeBookId, settings);
+    },
+    [loadBookData, notify, settings],
+  );
+
+  const saveMultipleTransactions = useCallback(
+    async (inputs: Array<Omit<CreateTransactionInput, 'bookId'>>) => {
+      if (!settings || inputs.length === 0) return;
+      for (const input of inputs) {
+        await financeRepository.createTransaction({ ...input, bookId: settings.activeBookId });
+      }
+      await loadBookData(settings.activeBookId, settings);
+      notify(
+        inputs.length === 1
+          ? 'Transaksi dicatat.'
+          : `${inputs.length} transaksi berhasil dicatat.`,
+      );
     },
     [loadBookData, notify, settings],
   );
@@ -457,11 +898,18 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const performUndoDelete = useCallback(async () => {
     if (!undoState?.transactionId || !settings) return;
     const txId = undoState.transactionId;
+    const mode = undoState.mode ?? 'restore';
     dismissUndo();
+    if (mode === 'delete') {
+      await financeRepository.softDeleteTransaction(txId);
+      await loadBookData(settings.activeBookId, settings);
+      notify('Catatan preset dibatalkan.');
+      return;
+    }
     await financeRepository.restoreTransaction(txId);
     await loadBookData(settings.activeBookId, settings);
     notify('Transaksi dikembalikan.');
-  }, [dismissUndo, loadBookData, notify, settings, undoState?.transactionId]);
+  }, [dismissUndo, loadBookData, notify, settings, undoState?.mode, undoState?.transactionId]);
 
   const createWallet = useCallback(
     async (input: Omit<CreateWalletInput, 'bookId'>) => {
@@ -662,9 +1110,29 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       setActiveTab,
       quickAddOpen,
       quickAddMode,
+      quickAddInitialTab,
       editingTransaction,
       openQuickAdd,
       closeQuickAdd,
+      pendingCaptures,
+      pendingReviewOpen,
+      setPendingReviewOpen,
+      receiptScanOpen,
+      setReceiptScanOpen,
+      quickPresets,
+      presetsSheetOpen,
+      setPresetsSheetOpen,
+      createQuickPreset,
+      deleteQuickPreset,
+      executeQuickPreset,
+      stageFromNotificationText,
+      updatePendingCapture,
+      confirmPendingCapture,
+      confirmAllPendingCaptures,
+      dismissPendingCapture,
+      historyPrefill,
+      openHistoryFiltered,
+      clearHistoryPrefill,
       bookSwitcherOpen,
       setBookSwitcherOpen,
       isLocked,
@@ -683,6 +1151,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       completeOnboarding,
       updateSecuritySettings,
       saveTransaction,
+      saveMultipleTransactions,
       deleteTransactionWithUndo,
       createWallet,
       updateWallet,
@@ -722,9 +1191,26 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       activeTab,
       quickAddOpen,
       quickAddMode,
+      quickAddInitialTab,
       editingTransaction,
       openQuickAdd,
       closeQuickAdd,
+      pendingCaptures,
+      pendingReviewOpen,
+      receiptScanOpen,
+      quickPresets,
+      presetsSheetOpen,
+      createQuickPreset,
+      deleteQuickPreset,
+      executeQuickPreset,
+      stageFromNotificationText,
+      updatePendingCapture,
+      confirmPendingCapture,
+      confirmAllPendingCaptures,
+      dismissPendingCapture,
+      historyPrefill,
+      openHistoryFiltered,
+      clearHistoryPrefill,
       bookSwitcherOpen,
       isLocked,
       undoState,
@@ -741,6 +1227,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       completeOnboarding,
       updateSecuritySettings,
       saveTransaction,
+      saveMultipleTransactions,
       deleteTransactionWithUndo,
       createWallet,
       updateWallet,

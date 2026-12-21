@@ -120,7 +120,7 @@ export function TaksaSelect({
                   <div className="min-w-0">
                     <p className="text-sm font-medium truncate text-ink">{opt.label}</p>
                     {opt.description ? (
-                      <p className="text-xs text-muted truncate mt-0.5">{opt.description}</p>
+                      <p className="taksa-num text-xs text-muted truncate mt-0.5">{opt.description}</p>
                     ) : null}
                   </div>
                 </div>

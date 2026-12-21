@@ -14,7 +14,7 @@
 
 **Local-first finance Android APK and PWA for personal and side-business bookkeeping.**
 
-Books, wallets, transactions, budgets, savings goals, debt records, and your PIN lock stay on your device inside IndexedDB, with no cloud database, no account signup, and no telemetry.
+Books, wallets, transactions, budgets, recurring audits, savings goals, debt records, presets, and your PIN lock stay on your device inside IndexedDB, with no cloud database, no account signup, and no telemetry.
 
 <p>
   <img src="https://img.shields.io/badge/React-19-18181B?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19" />
@@ -23,7 +23,7 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-18181B?style=flat-square&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/Capacitor-8_Android-18181B?style=flat-square&logo=capacitor&logoColor=119EFF" alt="Capacitor 8 Android" />
   <img src="https://img.shields.io/badge/Storage-IndexedDB_Local-18181B?style=flat-square" alt="IndexedDB Local-First" />
-  <img src="https://img.shields.io/badge/Vitest-33%2F33_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 33 of 33 Passed" />
+  <img src="https://img.shields.io/badge/Vitest-58%2F58_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 58 of 58 Passed" />
   <img src="https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square" alt="MIT License" />
 </p>
 
@@ -31,8 +31,8 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
   <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/Taksa-v0.1.0.apk">
     <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.1.0_(3.6_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.1.0 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.1.0">
-    <img src="https://img.shields.io/badge/Pre--release-v0.1.0_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.1.0" />
+  <a href="https://github.com/Aydrz/taksa/releases">
+    <img src="https://img.shields.io/badge/GitHub_Releases-Pre--releases_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Releases" />
   </a>
 </p>
 
@@ -42,7 +42,7 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
   <a href="#why-taksa">Why Taksa</a> &middot;
   <a href="#core-capabilities">Capabilities</a> &middot;
   <a href="#apk-verification-and-ota-updates">APK &amp; OTA Updater</a> &middot;
-  <a href="#development--release-build">Build from Source</a>
+  <a href="#development--release-build">Build &amp; CI</a>
 </p>
 
 <br />
@@ -50,36 +50,40 @@ Books, wallets, transactions, budgets, savings goals, debt records, and your PIN
 </div>
 
 > [!NOTE]
-> **Pre-release `v0.1.0` (`versionCode 100`):** This is an active pre-release build intended for on-device testing, offline IndexedDB persistence, full ledger and wallet CRUD, and OTA update verification ahead of `v1.0.0`.
-> **SHA-256 (`Taksa-v0.1.0.apk`):** `90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C`
+> **Active Development (`v0.2.0`, `versionCode 200`):** The `main` branch is bumped to `0.2.0` with Voice-to-Ledger, on-device Receipt Camera OCR (ML Kit + Tesseract.js), 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Market Watchlist, Android Biometrics, Local Reminders, App Shortcuts, and automated GitHub Actions APK builds.
+> **Latest Published Pre-release APK (`v0.1.0`, `versionCode 100`):** `Taksa-v0.1.0.apk` (`SHA-256`: `90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C`). Signed `v0.2.0` APK assets are published automatically when the `v0.2.0` tag workflow completes.
 
 ---
 
 ## Product Preview
 
 <div align="center">
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/taksa-preview.mp4">
-    <img src="./docs/media/taksa-preview.gif" width="760" alt="Taksa v0.1.0 animated walkthrough showing Home balance deck, 37 wallet card identities, offline provider picker, monthly cashflow analytics, and local security tools" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.0/taksa-preview.mp4">
+    <img src="./docs/media/taksa-preview.gif" width="760" alt="Taksa v0.2.0 animated walkthrough showing Home balance, Live XAU/IDR watchlist, Voice-to-Ledger and on-device Receipt OCR, 37 wallet card identities, Payday Cycle analytics, Fixed-Cost Audit, and Android Biometrics and OTA settings" />
   </a>
   <br />
-  <sub>16-second 1080p30 UI walkthrough preview (760x428 GIF, 3.88 MB). Click to open or download the <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/taksa-preview.mp4">full 1080p MP4 (5.54 MB)</a> from <a href="https://github.com/Aydrz/taksa/releases/tag/v0.1.0">Pre-release v0.1.0</a>.</sub>
+  <sub>20-second 1080p30 UI walkthrough preview captured on `v0.2.0` (760x428 GIF, 4.80 MB). Click to open or download the <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.0/taksa-preview.mp4">full 1080p MP4 (7.83 MB)</a> from <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.0">Pre-release v0.2.0</a>.</sub>
 </div>
 
 ---
 
 ## Screenshots
 
-Captured on `v0.1.0`. The application UI itself is localized in Indonesian for personal and small-business bookkeeping.
+Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The application UI itself is localized in Indonesian for personal and small-business bookkeeping.
 
 <div align="center">
 
-| Home &amp; Net Balance | BNI Card Deck | Superbank Card Deck |
+| Home &amp; 1-Tap Presets | Live XAU/IDR Watchlist | Voice &amp; Multi-Item Chat |
 | :---: | :---: | :---: |
-| <img src="./docs/media/taksa-home.png" width="230" alt="Home screen showing active book balance, wallet cards, and quick actions" /> | <img src="./docs/media/taksa-wallet-bni.png" width="230" alt="Wallets screen displaying an interactive Bank BNI card" /> | <img src="./docs/media/taksa-wallet-superbank.png" width="230" alt="Wallets screen displaying a Superbank digital bank card" /> |
+| <img src="./docs/media/taksa-home.png" width="230" alt="Home screen showing active book balance, quick actions, voice composer, and 1-tap presets" /> | <img src="./docs/media/taksa-market-watchlist.png" width="230" alt="Home market watchlist showing live XAU/IDR gold spot, FX rates, crypto, and H-1 bill alert" /> | <img src="./docs/media/taksa-quick-capture.png" width="230" alt="Quick capture sheet showing Indonesian voice input and multi-item natural language preview" /> |
 
-| Offline Provider Picker | Cashflow Analytics | Settings &amp; OTA Updater |
+| On-Device Receipt OCR | BNI Card Deck | Superbank Card Deck |
 | :---: | :---: | :---: |
-| <img src="./docs/media/taksa-provider-picker.png" width="230" alt="Provider picker with 37 local wallet identities and custom image upload" /> | <img src="./docs/media/taksa-analytics.png" width="230" alt="Monthly analytics view with interactive cashflow area chart" /> | <img src="./docs/media/taksa-settings-updater.png" width="230" alt="Settings screen with JSON backup tools and in-app APK updater" /> |
+| <img src="./docs/media/taksa-receipt-ocr.png" width="230" alt="On-device receipt OCR review showing auto-extracted merchant, total, wallet, and category" /> | <img src="./docs/media/taksa-wallet-bni.png" width="230" alt="Wallets screen displaying an interactive Bank BNI card" /> | <img src="./docs/media/taksa-wallet-superbank.png" width="230" alt="Wallets screen displaying a Superbank digital bank card" /> |
+
+| Payday Cycle Analytics | Subscription &amp; H-1 Audit | PIN, Reminders &amp; OTA |
+| :---: | :---: | :---: |
+| <img src="./docs/media/taksa-analytics.png" width="230" alt="Payday cycle analytics view with cashflow area chart and fixed-cost summary" /> | <img src="./docs/media/taksa-recurring-audit.png" width="230" alt="Recurring audit view showing monthly fixed obligations, H-1 due alerts, and auto-detected bills" /> | <img src="./docs/media/taksa-settings-updater.png" width="230" alt="Settings screen with JSON backup tools, 6-digit PIN, local reminders, and APK updater" /> |
 
 </div>
 
@@ -91,22 +95,35 @@ Captured on `v0.1.0`. The application UI itself is localized in Indonesian for p
 | :--- | :--- | :--- | :--- |
 | **Account &amp; Sync** | No login, local IndexedDB storage | Account required, remote server sync | Manual file or drive sync |
 | **Offline Access** | Full functionality across Web PWA and APK | Limited or read-only offline | Depends on spreadsheet client |
-| **Books &amp; Currencies** | Multi-book CRUD with `IDR` and `USD` | Often capped on free plans | Separate sheets or files |
+| **Fast Input** | Natural chat, voice (`id-ID`), 1-tap presets, on-device OCR | Multi-screen forms or cloud-only AI | Manual cell typing |
+| **Books &amp; Cycles** | Multi-book CRUD (`IDR`/`USD`) + custom payday cycles | Often capped on free plans | Separate sheets or files |
 | **Wallet Card Visuals** | 37 local identities (`57` offline brand assets) | Generic rows or remote icon loads | Text cells |
-| **Android Select Pickers** | Custom dark `TaksaSelect` sheet picker | Native OS spinners or unstyled dialogs | Keyboard input or cell lists |
-| **App Updates (APK)** | Built-in `SHA-256` GitHub Release updater | App store distribution queue | Not applicable |
+| **Android Security &amp; Alerts** | Local `PBKDF2` PIN + `BiometricPrompt` + `AlarmManager` | Cloud push servers and remote sessions | File-level passwords only |
+| **App Updates (APK)** | Built-in `SHA-256` GitHub Release updater + CI builds | App store distribution queue | Not applicable |
 
 ---
 
 ## Core Capabilities
 
-### Multi-Book &amp; Dual-Currency Ledger
-- Separate personal, household, savings, or side-business cashbooks under one installation with `IDR` and `USD` currency formatting (`src/data/bookOptions.ts`).
-- Full book CRUD (`createBook`, `updateBook`, `deleteBook`) executes inside a single atomic Dexie `rw` transaction. Deleting a book blocks removal of the last remaining active book and removes its linked wallets, categories, budgets, recurring rules, goals, debts, and debt payments.
+### Fast Entry: Quick-Chat, Voice-to-Ledger, 1-Tap Presets &amp; Numpad
+- **Natural Indonesian Multi-Item Parser (`src/data/smartParser.ts`):** Type or paste lines such as `kopi 25rb gopay, parkir 2rb tunai` or `gaji masuk 8,5jt` to detect multiple items, decimal-comma shorthand (`rb`, `k`, `jt`), wallets, and categories in one pass.
+- **Voice-to-Ledger (`src/utils/voiceLedger.ts`):** Speak directly in Indonesian (`id-ID`) from the Home screen or Quick Add sheet using the Web Speech API with native Android `RecognizerIntent` fallback and spoken-number normalization (`tiga puluh ribu` -> `30000`, `delapan koma lima juta` -> `8,5jt`).
+- **1-Tap Quick Presets (`src/data/quickPresets.ts`, `QuickPresetsSheet.tsx`):** Customizable instant-log chips for frequent small purchases (such as Parking, Coffee, Water Gallon, Fuel) with full CRUD and real soft-delete undo (`UndoToast.tsx`).
+- **Arithmetic Numpad (`QuickNumpad.tsx`):** Built-in calculator keypad (`evaluateQuickMath`) for splitting bills or summing receipts inside the entry form.
 
-### Wallet Deck &amp; Local Card Identities
-- Track cash, bank accounts, digital banks, e-wallets, and investment or gold accounts, with editable initial balances (`initialBalance`), card visual previews (`WalletCardVisual.tsx`), and atomic wallet-to-wallet transfers protected against double submits via `asyncLock.ts`.
-- Built-in catalog of **37** wallet identities backed by **57** local image assets under `public/logos/` (`40` providers, `13` circular badges, `4` networks: `GPN`, `VISA`, `Mastercard`, `QRIS`), plus auto-cropped custom square logo upload (`imageResize.ts`).
+### On-Device Receipt OCR &amp; Staged Capture Queue
+- **Offline Camera &amp; Gallery Receipt Scanner (`ReceiptScanSheet.tsx`, `src/utils/receiptOcr.ts`, `src/data/receiptParser.ts`):** Runs locally via bundled Google ML Kit Text Recognition (`TaksaOcrPlugin.java`) on Android and lazy-loaded `tesseract.js` in Web/PWA, extracting merchant name, date, and grand total without uploading photos to any server.
+- **Staged Review Queue (`PendingReviewSheet.tsx`):** Review and approve captured entries from pasted bank notifications, Android `ACTION_SEND` text shares (`MainActivity.java`), or the opt-in, default-off local Indonesian bank/e-wallet notification listener (`TaksaNotificationListener.java`) that strictly drops OTP, PIN, CVV, and security messages.
+
+### Payday Cycles, Daily Safe-to-Spend, Reports &amp; Fixed-Cost Audit
+- **Payday-to-Payday Budgeting (`src/data/balanceEngine.ts`, `BudgetPage.tsx`):** Configure each book's cycle start day (`cycleStartDay`, `1..28`), track Daily Safe-to-Spend pacing, inspect flexible `Week / Month / Year` bar reports (`PeriodBarChart.tsx`), and tap any category to drill straight into filtered History (`HistoryPage.tsx`) with swipe-left quick edit/delete.
+- **Subscription &amp; Fixed-Cost Audit (`src/data/subscriptionAudit.ts`, `RecurringPage.tsx`):** Totals active monthly fixed obligations, surfaces `H-1` to `H-3` due alerts, and detects untracked recurring bills from local transaction history with 1-tap `Jadikan Rutin` promotion.
+- **Goals, Debts &amp; Print Reports:** Savings goals with `Sisa X bln` completion estimates and 1-tap prefilled deposits (`GoalsPage.tsx`), receivable/payable partial-payment tracking (`DebtsPage.tsx`), interactive cashflow charts (`CashflowAreaChart.tsx`), and print-ready monthly statements (`PrintReportView.tsx` + `src/styles/print.css`).
+
+### Multi-Book Ledger, 37 Wallet Identities &amp; Live Market Watchlist
+- **Multi-Book &amp; Dual-Currency Ledger:** Separate personal, household, savings, or side-business books (`IDR` / `USD`) with atomic Dexie `rw` transactions (`createBook`, `updateBook`, `deleteBook`).
+- **Wallet Deck &amp; Local Card Identities:** Built-in catalog of **37** wallet identities backed by **57** local assets under `public/logos/` (`40` providers, `13` badges, `4` networks: `GPN`, `VISA`, `Mastercard`, `QRIS`), editable initial balances, atomic transfers (`asyncLock.ts`), and custom square logo upload (`imageResize.ts`).
+- **Live `XAU/IDR` &amp; Customizable Market Watchlist (`MarketWatchlistCard.tsx`, `src/data/marketService.ts`):** Displays pinned spot gold (`XAU/IDR` per gram) alongside user-selected `Metal`, `FX`, and `Crypto` tickers fetched from free keyless public APIs (`api.gold-api.com`, `open.er-api.com`, `api.coingecko.com`) with local offline caching.
 
 <details>
 <summary>View all 37 built-in wallet providers</summary>
@@ -121,17 +138,12 @@ Captured on `v0.1.0`. The application UI itself is localized in Indonesian for p
 
 </details>
 
-### Budgeting, Goals, Debts &amp; Analytics
-- Monthly category budgets, wallet-linked savings goals, receivable/payable tracking with partial payments, and recurring transaction schedules.
-- Interactive cashflow area chart (`CashflowAreaChart.tsx`), category breakdown radial gauges, searchable transaction filters, and print-ready monthly reports (`PrintReportView.tsx` + `src/styles/print.css`).
-
-### Custom Mobile Pickers &amp; Motion Discipline
-- Custom `TaksaSelect` sheet picker (`src/components/ui/TaksaSelect.tsx`) replaces every `<select>` element across all 10 picker inputs (currencies, wallets, categories, debt statuses, recurring intervals, and book settings) so Android WebView never renders broken OS dropdown dialogs.
-- Consistent `transform` and `opacity` transitions, horizontal scroll-snap card decks, animated numeric balance rollups (`AnimatedMoney.tsx`), and per-action busy locks (`useAsyncAction.ts`) to prevent accidental double taps.
-
-### Local Security &amp; Portable Backups
-- **App PIN Lock:** Derived locally via Web Crypto `PBKDF2` (`100,000` iterations, `SHA-256`) with failed-attempt cooldown (`src/data/pinCrypto.ts`).
-- **Schema-Validated Backups:** Export and restore full snapshots (`schemaVersion: 1`) validated against `Zod` schemas before writing to IndexedDB (`src/data/backupService.ts`).
+### Typography, Custom Pickers &amp; Local Android Device Features
+- **Self-Hosted Typography:** UI labels use `Adwaita Sans` (`@fontsource/adwaita-sans`) and all currency/numeric displays use tabular `Google Sans Flex Variable` (`@fontsource-variable/google-sans-flex`) bundled offline as `.woff2`.
+- **Custom Mobile Pickers &amp; Motion:** Custom `TaksaSelect` sheet picker replaces native `<select>` elements across Android WebView, paired with smooth `transform`/`opacity` transitions, animated balance rollups (`AnimatedMoney.tsx`), and per-action busy locks (`useAsyncAction.ts`).
+- **PIN + Android Biometric Unlock (`PinLockOverlay.tsx`, `TaksaDevicePlugin.java`):** Local 6-digit PIN derived via Web Crypto `PBKDF2` (`100,000` iterations, `SHA-256`) with cooldown, paired with native Android `BiometricPrompt` fingerprint/face unlock.
+- **Offline Reminders &amp; Home Screen App Shortcuts (`TaksaReminderReceiver.java`, `shortcuts.xml`):** Local `AlarmManager` daily check-in notifications (only triggers if no entry was recorded that day), `09:00` `H-1` upcoming bill reminders with `BOOT_COMPLETED` restore, and long-press launcher shortcuts (`Catat Cepat`, `Scan Struk`, `Transfer`).
+- **Schema-Validated Backups:** Full JSON snapshot export and restore validated with `Zod` before writing to IndexedDB (`src/data/backupService.ts`).
 
 ---
 
@@ -139,7 +151,7 @@ Captured on `v0.1.0`. The application UI itself is localized in Indonesian for p
 
 ### Verify the Sideloaded APK
 
-After downloading `Taksa-v0.1.0.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.1.0), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.1.0/SHA256SUMS.txt) or [public/version.json](./public/version.json):
+After downloading a signed release APK from [GitHub Releases](https://github.com/Aydrz/taksa/releases), verify its `SHA-256` checksum against the release `SHA256SUMS.txt` asset or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
@@ -151,7 +163,7 @@ Get-FileHash .\Taksa-v0.1.0.apk -Algorithm SHA256
 sha256sum Taksa-v0.1.0.apk
 ```
 
-Expected digest:
+Expected digest for published `v0.1.0`:
 
 ```text
 90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C
@@ -168,7 +180,7 @@ Installed Android devices can check for newer releases directly from the **Setti
   [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
           |
           v
-  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100)
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200)
           |
           v
   [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,
@@ -182,10 +194,10 @@ Installed Android devices can check for newer releases directly from the **Setti
 
 ## Tech Stack &amp; Build Stats
 
-- **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Hanken Grotesk` (`@fontsource-variable/hanken-grotesk`)
-- **Local Persistence &amp; Validation:** Dexie `4.0` (IndexedDB) + `Zod` `3.24`
-- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **84** precache entries at `1276.56 KiB`) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `targetSdkVersion 36`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
-- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**33/33** unit tests across **7** test files)
+- **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Adwaita Sans` (`@fontsource/adwaita-sans`) + `Google Sans Flex Variable` (`@fontsource-variable/google-sans-flex`)
+- **Local Persistence, OCR &amp; Validation:** Dexie `4.0` (IndexedDB), `Zod` `3.24`, `tesseract.js` `7.0` (Web fallback), Google ML Kit Text Recognition `16.0.1` (Android native offline OCR)
+- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **89** precache entries at `2471.64 KiB`) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
+- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**58/58** unit tests across **12** test files)
 
 ---
 
@@ -193,28 +205,39 @@ Installed Android devices can check for newer releases directly from the **Setti
 
 ```text
 taksa/
-├── android/                     Capacitor 8 native Android project & TaksaUpdaterPlugin.java
+├── .github/workflows/
+│   └── build-android-apk.yml    Automated CI/CD: test, Vite build, Capacitor sync, Gradle APK, sign & Release
+├── android/
+│   └── app/src/main/java/id/taksa/app/
+│       ├── MainActivity.java              Share intent (ACTION_SEND) & app shortcut deep-link router
+│       ├── TaksaDevicePlugin.java         BiometricPrompt, RecognizerIntent voice, AlarmManager reminders
+│       ├── TaksaNotificationListener.java Opt-in Indonesian bank notification filter (OTP/PIN blocked)
+│       ├── TaksaNotifPlugin.java          Notification capture & shared-text queue bridge
+│       ├── TaksaOcrPlugin.java            On-device Google ML Kit receipt text recognition
+│       ├── TaksaReminderReceiver.java     Daily check-in, H-1 bill alert & BOOT_COMPLETED alarm restorer
+│       └── TaksaUpdaterPlugin.java        Allowlisted GitHub APK downloader, SHA-256 check & installer
 ├── docs/media/                  Adaptive dark/light header marks, animated preview GIF & screenshots
 ├── public/
 │   ├── icons/                   6 core PWA/favicon icons (favicon.ico/.svg, apple-touch, 192/512)
 │   ├── logos/                   57 local logo assets (40 providers, 13 badges, 4 networks)
 │   └── version.json             Signed pre-release manifest (tag, versionCode, SHA-256)
 ├── scripts/
-│   └── build-apk.ps1            Windows PowerShell release pipeline (sync, Gradle, zipalign, apksigner)
+│   └── build-apk.ps1            Local Windows PowerShell release pipeline (sync, Gradle, zipalign, apksigner)
 ├── src/
 │   ├── components/
-│   │   ├── charts/              CashflowAreaChart, RadialArcGauge, SegmentedProgressBar, WalletSourcesChart
+│   │   ├── charts/              CashflowAreaChart, PeriodBarChart, RadialArcGauge, SegmentedProgressBar, WalletSourcesChart
 │   │   ├── layout/              AmbientBackdrop, FloatingBottomDock, MobileShell, PrintReportView
-│   │   ├── sheets/              AppUpdateSheet, PinLockOverlay, QuickAddSheet, QuickSetupSheet
-│   │   ├── ui/                  ActionButton, AnimatedMoney, BottomSheet, CategoryIcon, TaksaMark, TaksaSelect, UndoToast
+│   │   ├── market/              MarketWatchlistCard (XAU/IDR spot gold + customizable Metal/FX/Crypto)
+│   │   ├── sheets/              AppUpdateSheet, PendingReviewSheet, PinLockOverlay, QuickAddSheet, QuickPresetsSheet, QuickSetupSheet, ReceiptScanSheet
+│   │   ├── ui/                  ActionButton, AnimatedMoney, BottomSheet, CategoryIcon, QuickNumpad, TaksaMark, TaksaSelect, UndoToast
 │   │   └── wallet/              ProviderLogo, WalletAvatar, WalletCardVisual
-│   ├── data/                    Dexie DB, IndexedDB repository, balance engine, backup/PIN, updater, providers
+│   ├── data/                    Dexie DB, IndexedDB repository, balance engine, smartParser, receiptParser, marketService, quickPresets, subscriptionAudit, backup/PIN, updater
 │   ├── hooks/                   useAppUpdater, useAsyncAction, useTaksaStore
 │   ├── pages/                   Home, Wallets, History, Budget, Goals, Debts, Recurring, Settings, More
-│   ├── styles/                  Tailwind v4 setup, color/motion tokens, print stylesheet
+│   ├── styles/                  Tailwind v4 setup, color/motion/font tokens, print stylesheet
 │   ├── types/                   TypeScript domain entities
-│   └── utils/                   Async locks, currency/date formatters, image resizer, motion & Android helpers
-└── tests/unit/                  7 Vitest unit test suites (33 tests)
+│   └── utils/                   Async locks, currency/date formatters, image resizer, motion math, OCR, voice & Android bridges
+└── tests/unit/                  12 Vitest unit test suites (58 tests)
 ```
 
 ---
@@ -237,15 +260,31 @@ npm run build
 npm run preview
 ```
 
-### 3. Build Signed Android Release APK (Windows / PowerShell)
+### 3. Automated Android APK Build via GitHub Actions (Recommended)
 
-Configure `JDK 21` and `Android SDK` (Platform `36` + Build-Tools) via environment variables (`JAVA_HOME`, `ANDROID_HOME`) or `android/local.properties`, and store your release keystore outside the repository directory:
+[.github/workflows/build-android-apk.yml](./.github/workflows/build-android-apk.yml) runs on `ubuntu-latest` with Node `22`, Temurin `JDK 21`, and `Android SDK API 36`, executing `npm run typecheck`, `npm test`, `npm run build`, `npx cap sync android`, `./gradlew assembleRelease`, `zipalign`, and `apksigner verify`.
+
+Configure the following **GitHub Repository Secrets** (`Settings -> Secrets and variables -> Actions`) to sign and publish permanent release APKs:
+
+| Secret | Required | Description |
+| :--- | :---: | :--- |
+| `TAKSA_KEYSTORE_BASE64` | For releases | Base64-encoded PKCS12/JKS release keystore (`base64 -w 0 taksa-release.jks`) |
+| `TAKSA_KEYSTORE_PASS` | For releases | Keystore password |
+| `TAKSA_KEY_ALIAS` | Optional | Key alias inside the keystore (defaults to `taksa`) |
+| `TAKSA_KEY_PASS` | Optional | Key password (defaults to `TAKSA_KEYSTORE_PASS`) |
+
+- **Publish a signed GitHub Release automatically:** Push a version tag such as `v0.2.0` (`git tag v0.2.0 && git push origin v0.2.0`). The workflow refuses to publish if permanent keystore secrets are missing, preventing broken OTA upgrade signatures.
+- **Run a CI verification build without publishing:** Trigger `Build Android Release APK` manually from the GitHub **Actions** tab (`workflow_dispatch`, `publish_release: false`). If keystore secrets are not yet configured, it signs a `*-ci-test.apk` with an ephemeral keystore and uploads it as a 14-day workflow artifact only.
+
+### 4. Local Signed Android Release APK (Windows / PowerShell)
+
+If you have `JDK 21` and `Android SDK` (Platform `36` + Build-Tools) installed locally, configure `JAVA_HOME`/`ANDROID_HOME` or `android/local.properties`, keep your keystore outside the repository, and run:
 
 ```powershell
 npm run android:apk
 ```
 
-[scripts/build-apk.ps1](./scripts/build-apk.ps1) computes the monotonic `versionCode` from `package.json`, builds and syncs Capacitor web assets into `android/`, compiles the Gradle release APK, runs `zipalign` and `apksigner`, outputs the signed binary + `SHA256SUMS.txt` under `release/` (gitignored), and updates [public/version.json](./public/version.json).
+[scripts/build-apk.ps1](./scripts/build-apk.ps1) computes the monotonic `versionCode` from `package.json`, syncs Capacitor assets into `android/`, compiles Gradle release APK, signs and verifies with `zipalign`/`apksigner`, writes the signed binary + `SHA256SUMS.txt` under `release/` (gitignored), and updates [public/version.json](./public/version.json).
 
 ---
 

@@ -67,7 +67,7 @@ export function AnimatedMoney({
   }, [durationMs, masked, value]);
 
   return (
-    <span className={className}>
+    <span className={`taksa-num ${className}`.trim()}>
       {formatMoney(displayValue, currency, { masked, signed, compact })}
     </span>
   );

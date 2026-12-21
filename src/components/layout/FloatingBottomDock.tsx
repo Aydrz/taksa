@@ -15,6 +15,16 @@ export function FloatingBottomDock() {
   const { updateAvailable } = useAppUpdater();
 
   const isMoreActive = MORE_SUB_TABS.includes(activeTab);
+  const activeSlot =
+    activeTab === 'home'
+      ? 0
+      : activeTab === 'history'
+        ? 1
+        : activeTab === 'budget'
+          ? 3
+          : isMoreActive
+            ? 4
+            : 0;
 
   const navBtn = (
     tab: ActiveTab,
@@ -28,10 +38,10 @@ export function FloatingBottomDock() {
       onClick={() => setActiveTab(tab)}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-220 ease-[var(--ease-taksa)] active:scale-90 ${
+      className={`relative z-10 w-12 h-12 rounded-full flex items-center justify-center transition-[transform,color,background-color] duration-200 ease-[var(--ease-taksa)] active:scale-92 ${
         active
-          ? 'bg-ink text-bg scale-[1.04] shadow-[0_6px_16px_rgba(255,255,255,0.2)]'
-          : 'bg-[var(--taksa-dock-well)] text-muted hover:text-ink hover:scale-[1.02]'
+          ? 'bg-transparent text-bg'
+          : 'bg-[var(--taksa-dock-well)] text-muted hover:text-ink'
       }`}
     >
       {icon}
@@ -55,7 +65,16 @@ export function FloatingBottomDock() {
         aria-label="Navigasi utama"
         className="absolute inset-x-0 bottom-[max(0.85rem,env(safe-area-inset-bottom))] flex justify-center px-5"
       >
-        <div className="taksa-dock pointer-events-auto flex items-center gap-2 p-2">
+        <div className="taksa-dock pointer-events-auto relative flex items-center gap-2 p-2">
+          {/* Critically damped sliding active tab pill */}
+          <span
+            aria-hidden="true"
+            style={{
+              transform: `translate3d(${activeSlot * 56}px, 0, 0)`,
+              transition: 'transform 280ms var(--ease-taksa-glide)',
+            }}
+            className="pointer-events-none absolute top-2 left-2 w-12 h-12 rounded-full bg-ink shadow-[0_3px_10px_rgba(0,0,0,0.22)] z-0"
+          />
           {navBtn(
             'home',
             'Beranda',
@@ -72,9 +91,14 @@ export function FloatingBottomDock() {
             type="button"
             onClick={() => openQuickAdd('expense')}
             aria-label="Catat transaksi baru"
-            className="taksa-orb-btn w-12 h-12 rounded-full text-white flex items-center justify-center active:scale-95 transition-transform"
+            className="taksa-orb-btn group relative z-10 w-12 h-12 rounded-full text-white flex items-center justify-center active:scale-92 transition-transform"
           >
-            <Plus size={22} weight="bold" aria-hidden="true" />
+            <Plus
+              size={21}
+              weight="bold"
+              aria-hidden="true"
+              className="transition-transform duration-240 ease-[var(--ease-taksa)] group-hover:rotate-90"
+            />
           </button>
           {navBtn(
             'budget',

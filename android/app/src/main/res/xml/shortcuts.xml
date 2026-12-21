@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_quick_chat"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_quick_chat_short"
+        android:shortcutLongLabel="@string/shortcut_quick_chat_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="id.taksa.app"
+            android:targetClass="id.taksa.app.MainActivity"
+            android:data="taksa://action/quick-chat" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_scan_receipt"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_scan_receipt_short"
+        android:shortcutLongLabel="@string/shortcut_scan_receipt_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="id.taksa.app"
+            android:targetClass="id.taksa.app.MainActivity"
+            android:data="taksa://action/scan-receipt" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_transfer"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_transfer_short"
+        android:shortcutLongLabel="@string/shortcut_transfer_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="id.taksa.app"
+            android:targetClass="id.taksa.app.MainActivity"
+            android:data="taksa://action/transfer" />
+    </shortcut>
+</shortcuts>

@@ -1,7 +1,7 @@
 /*
  * Taksa Design System Tokens (M0 - Takaran Gelap)
  * Sumber palet teraudit WCAG AA: brand-identity/taksa/sets/A/palette.json
- * Tipografi: Hanken Grotesk (OFL-1.1, angka tabular bawaan)
+ * Tipografi: Adwaita Sans (UI) & Google Sans Flex Variable (nominal uang & angka tabular, OFL-1.1)
  * Mendukung mode Terang (:root), Gelap ([data-theme="dark"]), dan Ikuti Sistem.
  */
 
@@ -76,10 +76,11 @@
   --taksa-surface: var(--bi-surface);
   --taksa-surface-elevated: var(--bi-surface-alt);
   --taksa-border: var(--bi-border);
-  --taksa-border-subtle: rgba(28, 27, 32, 0.08);
+  --taksa-border-subtle: rgba(28, 27, 32, 0.085);
   --taksa-card-bg: #ffffff;
-  --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 246, 255, 0.5) 100%);
-  --taksa-card-shadow: 0 4px 20px rgba(22, 18, 42, 0.045);
+  --taksa-card-sheen: none;
+  --taksa-card-shadow: 0 1px 2px rgba(22, 18, 42, 0.04), 0 4px 12px rgba(22, 18, 42, 0.03);
+  --taksa-card-shadow-hover: 0 2px 6px rgba(22, 18, 42, 0.06), 0 8px 20px rgba(22, 18, 42, 0.05);
   --taksa-well-bg: rgba(28, 27, 32, 0.055);
   --taksa-text: var(--bi-text);
   --taksa-text-muted: var(--bi-text-muted);
@@ -89,33 +90,35 @@
   --taksa-income: var(--bi-success);
   --taksa-expense: var(--bi-danger);
   --taksa-budget-warn: var(--bi-warning);
-  --taksa-dock-bg: rgba(255, 255, 255, 0.90);
-  --taksa-dock-border: rgba(28, 27, 32, 0.10);
+  --taksa-dock-bg: rgba(255, 255, 255, 0.92);
+  --taksa-dock-border: rgba(28, 27, 32, 0.11);
   --taksa-dock-well: rgba(28, 27, 32, 0.055);
-  --taksa-dock-shadow: 0 14px 34px rgba(24, 20, 44, 0.12);
-  --taksa-tick-inactive: #e4e3ec;
+  --taksa-dock-shadow: 0 10px 28px rgba(22, 18, 42, 0.11), 0 1px 3px rgba(22, 18, 42, 0.06);
+  --taksa-tick-inactive: #e6e5ee;
 
   /* Tipografi */
-  --font-display: "Hanken Grotesk Variable", "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-text: "Hanken Grotesk Variable", "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Adwaita Sans", "Google Sans Flex Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-text: "Adwaita Sans", "Google Sans Flex Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-num: "Google Sans Flex Variable", "Adwaita Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display-weight: 300;
   --font-text-weight: 400;
 
-  /* Radius & Ergonomi Mobile-First */
+  /* Radius bertingkat sesuai hierarki (nested radius math) */
   --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-hero: 30px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-hero: 28px;
   --radius-pill: 9999px;
   --tap-target-min: 48px;
   --dock-height: 70px;
 
-  /* Kurva gerak & durasi terpadu (GPU-composited, tanpa pantulan berlebih) */
-  --ease-taksa: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Kurva gerak & durasi terpadu (critically damped, tanpa overshoot berlebih) */
+  --ease-taksa: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-taksa-snap: cubic-bezier(0.2, 0, 0, 1);
+  --ease-taksa-glide: cubic-bezier(0.2, 0.9, 0.25, 1);
   --dur-fast: 160ms;
-  --dur-base: 240ms;
-  --dur-sheet: 290ms;
+  --dur-base: 260ms;
+  --dur-sheet: 300ms;
 }
 
 [data-theme="dark"] {
@@ -139,18 +142,19 @@
   --bi-danger: #ff7066;
   --bi-info: #66b2fd;
 
-  /* Token Aplikasi Taksa Mode Gelap */
-  --taksa-border-subtle: rgba(255, 255, 255, 0.075);
-  --taksa-card-bg: #0d0d10;
-  --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.008) 45%, rgba(255, 255, 255, 0.014) 100%);
-  --taksa-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.45);
+  /* Token Aplikasi Taksa Mode Gelap (kedalaman dari step permukaan & hairline, bukan glow) */
+  --taksa-border-subtle: rgba(255, 255, 255, 0.085);
+  --taksa-card-bg: #0f0f13;
+  --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 100%);
+  --taksa-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --taksa-card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --taksa-well-bg: rgba(255, 255, 255, 0.06);
   --taksa-title-muted: #6c6c78;
-  --taksa-dock-bg: rgba(18, 18, 22, 0.88);
-  --taksa-dock-border: rgba(255, 255, 255, 0.10);
-  --taksa-dock-well: rgba(255, 255, 255, 0.065);
-  --taksa-dock-shadow: 0 20px 44px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --taksa-tick-inactive: #25252b;
+  --taksa-dock-bg: rgba(15, 15, 19, 0.88);
+  --taksa-dock-border: rgba(255, 255, 255, 0.12);
+  --taksa-dock-well: rgba(255, 255, 255, 0.06);
+  --taksa-dock-shadow: 0 16px 36px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --taksa-tick-inactive: #232329;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -174,20 +178,24 @@
     --bi-danger: #ff7066;
     --bi-info: #66b2fd;
 
-    --taksa-border-subtle: rgba(255, 255, 255, 0.075);
-    --taksa-card-bg: #0d0d10;
-    --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.008) 45%, rgba(255, 255, 255, 0.014) 100%);
-    --taksa-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.45);
+    --taksa-border-subtle: rgba(255, 255, 255, 0.085);
+    --taksa-card-bg: #0f0f13;
+    --taksa-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 100%);
+    --taksa-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+    --taksa-card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09);
     --taksa-well-bg: rgba(255, 255, 255, 0.06);
     --taksa-title-muted: #6c6c78;
-    --taksa-dock-bg: rgba(18, 18, 22, 0.88);
-    --taksa-dock-border: rgba(255, 255, 255, 0.10);
-    --taksa-dock-well: rgba(255, 255, 255, 0.065);
-    --taksa-dock-shadow: 0 20px 44px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    --taksa-tick-inactive: #25252b;
+    --taksa-dock-bg: rgba(15, 15, 19, 0.88);
+    --taksa-dock-border: rgba(255, 255, 255, 0.12);
+    --taksa-dock-well: rgba(255, 255, 255, 0.06);
+    --taksa-dock-shadow: 0 16px 36px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --taksa-tick-inactive: #232329;
   }
 }
 
 .taksa-num {
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
+  font-optical-sizing: auto;
+  font-feature-settings: "tnum" 1;
 }

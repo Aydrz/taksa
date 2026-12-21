@@ -1,10 +1,64 @@
-@import "@fontsource-variable/hanken-grotesk";
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./print.css";
 
+/* Self-hosted Adwaita Sans (OFL-1.1, woff2 only) */
+@font-face {
+  font-family: "Adwaita Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300;
+  src: url("@fontsource/adwaita-sans/files/adwaita-sans-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Adwaita Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource/adwaita-sans/files/adwaita-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Adwaita Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("@fontsource/adwaita-sans/files/adwaita-sans-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Adwaita Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("@fontsource/adwaita-sans/files/adwaita-sans-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Adwaita Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("@fontsource/adwaita-sans/files/adwaita-sans-latin-700-normal.woff2") format("woff2");
+}
+
+/* Self-hosted Google Sans Flex Variable with Optical Size axis (OFL-1.1, woff2 only) */
+@font-face {
+  font-family: "Google Sans Flex Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 1 1000;
+  src: url("@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-opsz-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Google Sans Flex Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 1 1000;
+  src: url("@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-ext-opsz-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 @theme inline {
-  --font-sans: "Hanken Grotesk Variable", "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Adwaita Sans", "Google Sans Flex Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --color-bg: var(--bi-background);
   --color-surface: var(--bi-surface);
   --color-surface-alt: var(--bi-surface-alt);
@@ -109,6 +163,7 @@
   border: 1px solid var(--taksa-border-subtle);
   box-shadow: var(--taksa-card-shadow);
   border-radius: var(--radius-lg);
+  transition: border-color var(--dur-fast) var(--ease-taksa), box-shadow var(--dur-fast) var(--ease-taksa);
 }
 
 .taksa-tx-card {
@@ -116,47 +171,102 @@
   background-image: var(--taksa-card-sheen);
   border: 1px solid var(--taksa-border-subtle);
   box-shadow: var(--taksa-card-shadow);
-  border-radius: 20px;
+  border-radius: 16px;
+  transition: transform var(--dur-fast) var(--ease-taksa), border-color var(--dur-fast) var(--ease-taksa), background-color var(--dur-fast) var(--ease-taksa);
 }
 
-/* Behance luminous silk pearl-lavender to electric-violet hero mesh card */
+.taksa-tx-card:hover {
+  border-color: rgba(156, 116, 253, 0.24);
+}
+
+/* Brand Hero Balance Card: single sculptural violet centerpiece (zero colored drop-glow) */
 .taksa-hero-card {
-  background-color: #7434fb;
+  background-color: #742df8;
   background-image:
-    radial-gradient(ellipse 92% 70% at 92% 2%, rgba(212, 202, 255, 0.92) 0%, rgba(164, 144, 255, 0.56) 34%, rgba(124, 54, 252, 0) 68%),
-    radial-gradient(ellipse 76% 58% at 96% 96%, rgba(196, 180, 255, 0.52) 0%, rgba(124, 54, 252, 0) 64%),
-    radial-gradient(ellipse 68% 52% at 32% 62%, rgba(92, 22, 232, 0.54) 0%, rgba(92, 22, 232, 0) 72%),
-    linear-gradient(156deg, #986aff 0%, #7833fa 44%, #651cf0 76%, #884eff 100%);
+    radial-gradient(ellipse 88% 66% at 90% 4%, rgba(206, 194, 255, 0.56) 0%, rgba(154, 126, 255, 0.24) 38%, rgba(116, 45, 248, 0) 70%),
+    linear-gradient(158deg, #8b55ff 0%, #742df8 48%, #5c16e0 100%);
   color: #ffffff;
   border-radius: var(--radius-hero);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    0 20px 44px rgba(105, 32, 245, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 12px 28px rgba(15, 10, 32, 0.22);
   position: relative;
   overflow: hidden;
+  isolation: isolate;
+}
+
+.taksa-hero-spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: var(--hero-spot-opacity, 0);
+  background: radial-gradient(
+    240px circle at var(--hero-mx, 50%) var(--hero-my, 35%),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 42%,
+    transparent 74%
+  );
+  transition: opacity 240ms var(--ease-taksa);
 }
 
 .taksa-hero-icon-btn {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-
-.taksa-hero-tile {
-  background: rgba(68, 16, 186, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.20);
   transition: transform var(--dur-fast) var(--ease-taksa), background-color var(--dur-fast) var(--ease-taksa);
 }
 
+.taksa-hero-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Nested radius: 28px hero - 14px inset = 14px tile */
+.taksa-hero-tile {
+  background: rgba(34, 8, 96, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  transition: transform var(--dur-fast) var(--ease-taksa), background-color var(--dur-fast) var(--ease-taksa), border-color var(--dur-fast) var(--ease-taksa);
+}
+
 .taksa-hero-tile:hover {
-  background: rgba(58, 12, 168, 0.48);
+  background: rgba(28, 6, 84, 0.42);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.taksa-hero-tile:active {
+  transform: scale(0.965);
+}
+
+.taksa-gold-head {
+  position: relative;
+  background: linear-gradient(
+    110deg,
+    rgba(232, 164, 62, 0.10) 0%,
+    rgba(232, 164, 62, 0.025) 52%,
+    transparent 100%
+  );
+}
+
+[data-theme="dark"] .taksa-gold-head {
+  background: linear-gradient(
+    110deg,
+    rgba(232, 164, 62, 0.12) 0%,
+    rgba(232, 164, 62, 0.03) 48%,
+    transparent 100%
+  );
+}
+
+/* Calm solid live status indicator (no decorative glow or endless pulse) */
+.taksa-live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--bi-success);
 }
 
 /* Behance Card Management atmospheric dark-violet card */
@@ -185,31 +295,30 @@
   border-radius: 9999px;
 }
 
-/* Behance smooth iridescent lavender-violet center orb button */
+/* Matte precision primary action button (no glossy 3D orb or colored glow) */
 .taksa-orb-btn {
-  background: radial-gradient(circle at 34% 26%, #cdb3ff 0%, #9958ff 38%, #7724f8 74%, #5812d6 100%);
+  background-color: #8538fd;
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    0 6px 20px rgba(125, 43, 250, 0.48),
-    inset 0 1px 2px rgba(255, 255, 255, 0.55),
-    inset 0 -3px 6px rgba(52, 10, 150, 0.45);
-  transition: transform var(--dur-fast) var(--ease-taksa), filter var(--dur-fast) var(--ease-taksa), box-shadow var(--dur-fast) var(--ease-taksa);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 12px rgba(0, 0, 0, 0.24);
+  transition: transform var(--dur-fast) var(--ease-taksa), background-color var(--dur-fast) var(--ease-taksa);
 }
 
 .taksa-orb-btn:hover {
-  filter: brightness(1.06);
+  background-color: #7428ec;
 }
 
 .taksa-cta-pill {
-  background: linear-gradient(135deg, #9855ff 0%, #7d2bfa 55%, #6516e8 100%);
-  box-shadow:
-    0 8px 24px rgba(125, 43, 250, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  background-color: #8538fd;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
   color: #ffffff;
-  transition: transform var(--dur-fast) var(--ease-taksa), filter var(--dur-fast) var(--ease-taksa), opacity var(--dur-fast) var(--ease-taksa);
+  transition: transform var(--dur-fast) var(--ease-taksa), background-color var(--dur-fast) var(--ease-taksa), opacity var(--dur-fast) var(--ease-taksa);
 }
 
 .taksa-cta-pill:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background-color: #7428ec;
 }
 
 .taksa-circle-btn {
@@ -286,8 +395,6 @@ dialog.taksa-sheet:modal {
 
 dialog.taksa-sheet::backdrop {
   background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
   animation: taksa-backdrop-in 220ms var(--ease-taksa) both;
@@ -503,17 +610,80 @@ dialog.taksa-sheet[data-closing="true"] .taksa-sheet-panel {
   }
 }
 
+@keyframes taksa-section-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes taksa-chip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes taksa-bar-rise {
+  from {
+    opacity: 0.25;
+    transform: scaleY(0.08);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes taksa-live-ripple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.85);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
 .taksa-page-enter {
   animation: taksa-page-in var(--dur-base) var(--ease-taksa) both;
+}
+
+.taksa-section-enter {
+  animation: taksa-section-in 380ms var(--ease-taksa) both;
+  animation-delay: calc(var(--section-i, 0) * 52ms);
 }
 
 .taksa-panel-enter {
   animation: taksa-panel-in 210ms var(--ease-taksa) both;
 }
 
+.taksa-chip-pop {
+  animation: taksa-chip-in 200ms var(--ease-taksa) both;
+}
+
+.taksa-bar-grow {
+  transform-origin: bottom center;
+  animation: taksa-bar-rise 420ms var(--ease-taksa) both;
+  animation-delay: calc(var(--bar-i, 0) * 16ms);
+}
+
 .taksa-stagger {
-  animation: taksa-stagger-in 260ms var(--ease-taksa) both;
-  animation-delay: calc(var(--stagger-i, 0) * 28ms);
+  animation: taksa-stagger-in 280ms var(--ease-taksa) both;
+  animation-delay: calc(var(--stagger-i, 0) * 32ms);
 }
 
 input[type="date"],
@@ -565,56 +735,23 @@ input[type="time"] {
   animation: taksa-skeleton-sheen 1.6s linear infinite;
 }
 
-/* Tasteful GPU-composited atmospheric dark/light background layers */
-@keyframes taksa-aura-drift-a {
-  0% {
-    transform: translate3d(-50%, -4%, 0) scale3d(1, 1, 1);
-  }
-  50% {
-    transform: translate3d(-44%, 2%, 0) scale3d(1.07, 1.04, 1);
-  }
-  100% {
-    transform: translate3d(-54%, -1%, 0) scale3d(0.98, 1.03, 1);
-  }
+/* Still architectural top surface vignette (zero infinite drifting blobs or spinning rings) */
+.taksa-ambient-plane {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 90% 40% at 50% -10%,
+    rgba(133, 56, 253, 0.045) 0%,
+    transparent 70%
+  );
 }
 
-@keyframes taksa-aura-drift-b {
-  0% {
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-  }
-  50% {
-    transform: translate3d(-28px, -18px, 0) scale3d(1.08, 1.05, 1);
-  }
-  100% {
-    transform: translate3d(14px, 10px, 0) scale3d(0.96, 1.02, 1);
-  }
-}
-
-@keyframes taksa-rings-spin {
-  from {
-    transform: translate3d(-50%, 0, 0) rotate(0deg);
-  }
-  to {
-    transform: translate3d(-50%, 0, 0) rotate(360deg);
-  }
-}
-
-@keyframes taksa-hero-silk-drift-a {
-  0% {
-    transform: translate3d(0%, 0%, 0) scale3d(1, 1, 1);
-  }
-  100% {
-    transform: translate3d(-12%, 10%, 0) scale3d(1.12, 1.06, 1);
-  }
-}
-
-@keyframes taksa-hero-silk-drift-b {
-  0% {
-    transform: translate3d(0%, 0%, 0) scale3d(1, 1, 1);
-  }
-  100% {
-    transform: translate3d(10%, -8%, 0) scale3d(1.08, 1.1, 1);
-  }
+[data-theme="dark"] .taksa-ambient-plane {
+  background: radial-gradient(
+    ellipse 90% 38% at 50% -8%,
+    rgba(133, 56, 253, 0.09) 0%,
+    transparent 68%
+  );
 }
 
 @keyframes taksa-card-glint-sweep {
@@ -623,7 +760,7 @@ input[type="time"] {
     transform: translate3d(-135%, 0, 0) skewX(-22deg);
   }
   25% {
-    opacity: 0.7;
+    opacity: 0.65;
   }
   100% {
     opacity: 0;
@@ -631,125 +768,36 @@ input[type="time"] {
   }
 }
 
-.taksa-ambient-orb-a {
-  position: absolute;
-  top: -170px;
-  left: 50%;
-  width: min(680px, 145vw);
-  height: 460px;
-  border-radius: 9999px;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(133, 56, 253, 0.085) 0%,
-    rgba(156, 116, 253, 0.04) 40%,
-    rgba(133, 56, 253, 0) 72%
-  );
-  will-change: transform;
-  animation: taksa-aura-drift-a 20s ease-in-out infinite alternate;
-}
-
-.taksa-ambient-orb-b {
-  position: absolute;
-  right: -140px;
-  bottom: -150px;
-  width: min(520px, 115vw);
-  height: 420px;
-  border-radius: 9999px;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(125, 43, 250, 0.06) 0%,
-    rgba(92, 22, 232, 0.025) 42%,
-    rgba(92, 22, 232, 0) 72%
-  );
-  will-change: transform;
-  animation: taksa-aura-drift-b 26s ease-in-out infinite alternate;
-}
-
-[data-theme="dark"] .taksa-ambient-orb-a {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(138, 66, 255, 0.17) 0%,
-    rgba(96, 28, 224, 0.075) 40%,
-    rgba(0, 0, 0, 0) 72%
-  );
-}
-
-[data-theme="dark"] .taksa-ambient-orb-b {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(133, 56, 253, 0.12) 0%,
-    rgba(72, 18, 196, 0.05) 42%,
-    rgba(0, 0, 0, 0) 72%
-  );
-}
-
-.taksa-ambient-rings {
-  position: absolute;
-  top: -190px;
-  left: 50%;
-  width: 660px;
-  height: 660px;
-  color: rgba(28, 27, 32, 0.045);
-  will-change: transform;
-  animation: taksa-rings-spin 110s linear infinite;
-}
-
-[data-theme="dark"] .taksa-ambient-rings {
-  color: rgba(255, 255, 255, 0.036);
-}
-
-.taksa-hero-silk-a {
-  position: absolute;
-  top: -42%;
-  right: -18%;
-  width: 78%;
-  height: 112%;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at center,
-    rgba(224, 214, 255, 0.44) 0%,
-    rgba(176, 152, 255, 0.2) 38%,
-    rgba(133, 56, 253, 0) 72%
-  );
-  will-change: transform;
-  animation: taksa-hero-silk-drift-a 14s ease-in-out infinite alternate;
-}
-
-.taksa-hero-silk-b {
-  position: absolute;
-  bottom: -48%;
-  left: -16%;
-  width: 72%;
-  height: 105%;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at center,
-    rgba(76, 12, 214, 0.45) 0%,
-    rgba(116, 36, 248, 0.16) 44%,
-    rgba(116, 36, 248, 0) 74%
-  );
-  will-change: transform;
-  animation: taksa-hero-silk-drift-b 18s ease-in-out infinite alternate;
-}
-
 .taksa-card-glint {
   position: absolute;
   inset: 0;
-  width: 48%;
+  width: 46%;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.12) 48%,
-    rgba(255, 255, 255, 0.04) 68%,
+    rgba(255, 255, 255, 0.10) 48%,
+    rgba(255, 255, 255, 0.03) 68%,
     transparent 100%
   );
-  animation: taksa-card-glint-sweep 880ms var(--ease-taksa) 80ms both;
+  animation: taksa-card-glint-sweep 820ms var(--ease-taksa) 80ms both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .taksa-card-glint {
+  @keyframes taksa-card-glint-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-135%, 0, 0) skewX(-22deg);
+  }
+  25% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(235%, 0, 0) skewX(-22deg);
+  }
+}
+
+.taksa-card-glint {
     display: none;
   }
 

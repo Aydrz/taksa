@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 interface SegmentedProgressBarProps {
   percent: number;
   segments?: number;
@@ -11,15 +13,22 @@ export function SegmentedProgressBar({
   level = 'safe',
   ariaLabel,
 }: SegmentedProgressBarProps) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setReady(true));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+
   const clamped = Math.max(0, Math.min(100, percent));
-  const filledCount = Math.round((clamped / 100) * segments);
+  const filledCount = ready ? Math.round((clamped / 100) * segments) : 0;
 
   const activeBackground =
     level === 'exceeded'
-      ? 'linear-gradient(180deg, #ff9b94 0%, #ff6b61 100%)'
+      ? '#ff6b61'
       : level === 'warning'
-        ? 'linear-gradient(180deg, #f7c772 0%, #e59b37 100%)'
-        : 'linear-gradient(180deg, #ba8fff 0%, #8538fd 55%, #691de8 100%)';
+        ? '#e59b37'
+        : '#8538fd';
 
   return (
     <div
@@ -35,14 +44,11 @@ export function SegmentedProgressBar({
         return (
           <span
             key={index}
-            className="flex-1 h-full rounded-[3px] transition-[opacity,background-color,transform] duration-300 ease-[var(--ease-taksa)]"
+            className="flex-1 h-full rounded-[3px] transition-[opacity,background-color,transform] duration-260 ease-[var(--ease-taksa)]"
             style={{
-              background: active ? activeBackground : 'var(--taksa-tick-inactive)',
+              backgroundColor: active ? activeBackground : 'var(--taksa-tick-inactive)',
+              transform: active ? 'scaleY(1)' : 'scaleY(0.84)',
               transitionDelay: active ? `${index * 12}ms` : '0ms',
-              boxShadow:
-                active && level === 'safe'
-                  ? '0 0 8px rgba(133, 56, 253, 0.28)'
-                  : undefined,
             }}
           />
         );

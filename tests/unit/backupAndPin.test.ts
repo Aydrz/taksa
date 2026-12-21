@@ -31,6 +31,7 @@ describe('backupService JSON v1 validation, restore & CSV export', () => {
     const repo2 = new IndexedDbRepository(db2);
 
     const s1 = await repo1.ensureInitialized();
+    await repo1.updateBook(s1.activeBookId, { cycleStartDay: 25 });
     const [w1] = await repo1.listWallets(s1.activeBookId);
     await repo1.createTransaction({
       bookId: s1.activeBookId,
@@ -55,6 +56,8 @@ describe('backupService JSON v1 validation, restore & CSV export', () => {
     const parsed = parseBackupJson(serialized);
     await repo2.restoreBackup(parsed);
 
+    const restoredBooks = await repo2.listBooks();
+    expect(restoredBooks.find((b) => b.id === s1.activeBookId)?.cycleStartDay).toBe(25);
     const restoredWallets = await repo2.listWallets(s1.activeBookId);
     expect(restoredWallets[0].currentBalance).toBe(750_000);
     expect(await repo2.listTransactions(s1.activeBookId)).toHaveLength(1);

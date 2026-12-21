@@ -1,9 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Bell, Pause, Play, Plus, Repeat, Trash } from '@phosphor-icons/react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Bell, CalendarCheck, Check, Pause, Play, Plus, Repeat, Trash, X } from '@phosphor-icons/react';
 import { todayIsoLocal } from '../data/defaultSeeds';
+import {
+  computeSubscriptionAudit,
+  dismissSubCandidateKey,
+  readDismissedSubCandidates,
+} from '../data/subscriptionAudit';
 import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
-import type { CategoryType, RecurringFrequency, RecurringMode } from '../types/finance';
+import type {
+  CategoryType,
+  DetectedSubscriptionCandidate,
+  RecurringFrequency,
+  RecurringMode,
+} from '../types/finance';
 import { formatMoney, formatNumberInput, formatShortDate, parseNumberInput } from '../utils/format';
 import { ActionButton, LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
@@ -23,6 +33,7 @@ export function RecurringPage() {
     activeBook,
     wallets,
     categories,
+    transactions,
     recurringRules,
     createRecurringRule,
     toggleRecurringRule,
@@ -30,6 +41,7 @@ export function RecurringPage() {
     confirmReminder,
   } = useTaksa();
 
+  const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<CategoryType>('expense');
@@ -51,6 +63,52 @@ export function RecurringPage() {
     [categories, type],
   );
   const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+
+  useEffect(() => {
+    void readDismissedSubCandidates().then(setDismissedKeys);
+  }, []);
+
+  const audit = useMemo(
+    () =>
+      computeSubscriptionAudit(
+        transactions,
+        recurringRules,
+        categories,
+        activeBook?.id ?? '',
+        todayISO,
+        dismissedKeys,
+      ),
+    [activeBook?.id, categories, dismissedKeys, recurringRules, todayISO, transactions],
+  );
+
+  const handleTrackCandidate = async (cand: DetectedSubscriptionCandidate) => {
+    const fallbackWallet = wallets.some((w) => w.id === cand.walletId)
+      ? cand.walletId
+      : wallets[0]?.id ?? '';
+    const fallbackCat =
+      cand.categoryId && categories.some((c) => c.id === cand.categoryId)
+        ? cand.categoryId
+        : categories.find((c) => !c.isArchived && c.type === 'expense')?.id ?? '';
+    if (!fallbackWallet || !fallbackCat) return;
+
+    await createRecurringRule({
+      title: cand.title,
+      type: 'expense',
+      amount: cand.avgAmount,
+      walletId: fallbackWallet,
+      categoryId: fallbackCat,
+      frequency: 'monthly',
+      dayOfMonth: cand.typicalDay,
+      mode: 'reminder',
+      nextRunDate: cand.nextEstimatedDate,
+    });
+  };
+
+  const handleDismissCandidate = async (key: string) => {
+    const next = await dismissSubCandidateKey(key);
+    setDismissedKeys(next);
+  };
 
   const openNew = () => {
     setTitle('');
@@ -108,6 +166,113 @@ export function RecurringPage() {
           Jadwal
         </button>
       </div>
+
+      {/* Fixed Monthly Burden & Subscription Audit Summary */}
+      <section aria-label="Audit langganan dan biaya tetap bulanan" className="taksa-card p-4 flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs text-muted">Beban Tetap Bulanan (Aktif)</p>
+            <p className="taksa-num text-[26px] font-semibold text-ink leading-tight mt-0.5">
+              {formatMoney(audit.monthlyFixedExpense, currency, { masked })}
+            </p>
+            <p className="taksa-num text-[11.5px] text-muted mt-0.5">
+              {audit.activeExpenseRuleCount} tagihan terjadwal
+              {audit.monthlyFixedIncome > 0
+                ? ` · Pemasukan tetap ${formatMoney(audit.monthlyFixedIncome, currency, { masked, compact: true })}/bln`
+                : ''}
+            </p>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] flex items-center justify-center text-primary shrink-0">
+            <CalendarCheck size={19} weight="duotone" aria-hidden="true" />
+          </span>
+        </div>
+
+        {audit.detectedCandidates.length > 0 ? (
+          <div className="pt-2.5 border-t border-[var(--taksa-border-subtle)] flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted">
+              Terdeteksi {audit.detectedCandidates.length} potensi langganan belum dicatat
+            </span>
+            <span className="taksa-num font-semibold text-warning shrink-0">
+              +{formatMoney(audit.detectedMonthlyEstimate, currency, { masked, compact: true })}/bln
+            </span>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Upcoming H-1 .. H-3 Bill Alerts */}
+      {audit.upcomingH1Alerts.length > 0 ? (
+        <section aria-label="Pengingat tagihan mendekati jatuh tempo" className="flex flex-col gap-2">
+          <h2 className="text-xs font-semibold text-ink flex items-center gap-1.5 px-0.5">
+            <Bell size={14} weight="duotone" className="text-warning" aria-hidden="true" />
+            Mendekati Jatuh Tempo (H-1 s.d. H-3)
+          </h2>
+          <div className="taksa-card overflow-hidden divide-y divide-[var(--taksa-border-subtle)]">
+            {audit.upcomingH1Alerts.map(({ rule, daysUntil }) => (
+              <div key={rule.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink truncate">{rule.title}</p>
+                  <p className="taksa-num text-[11.5px] text-muted">
+                    {daysUntil === 1 ? 'Jatuh tempo besok (H-1)' : `${daysUntil} hari lagi`} ·{' '}
+                    {formatShortDate(rule.nextRunDate)}
+                  </p>
+                </div>
+                <span className="taksa-num text-sm font-semibold text-warning shrink-0">
+                  {formatMoney(rule.amount, currency, { masked })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Auto-Detected Subscriptions & Fixed Bills from Local History */}
+      {audit.detectedCandidates.length > 0 ? (
+        <section aria-label="Langganan terdeteksi dari riwayat" className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-sm font-semibold text-ink">Terdeteksi dari Riwayat</h2>
+            <span className="text-[11px] text-muted">100% analisis lokal</span>
+          </div>
+          <div className="taksa-card overflow-hidden divide-y divide-[var(--taksa-border-subtle)]">
+            {audit.detectedCandidates.map((cand) => {
+              const busy = rowAction.isBusy(`track-${cand.key}`);
+              const cat = cand.categoryId ? categoryMap.get(cand.categoryId) : null;
+              return (
+                <div key={cand.key} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink truncate">{cand.title}</p>
+                    <p className="taksa-num text-[11.5px] text-muted truncate mt-0.5">
+                      ~{formatMoney(cand.avgAmount, currency, { masked })}/bln · {cand.reason}
+                      {cat ? ` · ${cat.name}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void rowAction.run(`track-${cand.key}`, () => handleTrackCandidate(cand))
+                      }
+                      className="taksa-cta-pill min-h-[36px] px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1 active:scale-95 disabled:opacity-60"
+                    >
+                      {busy ? <LoadingSpinner size={12} /> : <Check size={13} weight="bold" aria-hidden="true" />}
+                      <span>Jadikan Rutin</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`Abaikan deteksi ${cand.title}`}
+                      onClick={() => void handleDismissCandidate(cand.key)}
+                      className="w-9 h-9 rounded-[10px] bg-surface-alt flex items-center justify-center text-muted hover:text-ink"
+                    >
+                      <X size={14} weight="bold" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {recurringRules.length === 0 ? (
         <div className="taksa-card p-6 text-center flex flex-col items-center gap-3">

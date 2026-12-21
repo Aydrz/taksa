@@ -11,16 +11,22 @@ import { BottomSheet } from '../components/ui/BottomSheet';
 import { TaksaSelect } from '../components/ui/TaksaSelect';
 import { WalletAvatar } from '../components/wallet/WalletAvatar';
 
-function estimateMonthlyDeposit(goal: SavingsGoal): number | null {
+function computeGoalPace(goal: SavingsGoal): {
+  remainingMonths: number;
+  monthlyDeposit: number;
+} | null {
   if (!goal.deadlineDate) return null;
   const remaining = Math.max(0, goal.targetAmount - goal.currentAmount);
-  if (remaining === 0) return 0;
+  if (remaining === 0) return { remainingMonths: 0, monthlyDeposit: 0 };
   const now = new Date(todayIsoLocal());
   const due = new Date(goal.deadlineDate);
   const diffMonths =
     (due.getFullYear() - now.getFullYear()) * 12 + (due.getMonth() - now.getMonth());
-  const months = Math.max(1, diffMonths);
-  return Math.ceil(remaining / months);
+  const remainingMonths = Math.max(1, diffMonths);
+  return {
+    remainingMonths,
+    monthlyDeposit: Math.ceil(remaining / remainingMonths),
+  };
 }
 
 export function GoalsPage() {
@@ -124,7 +130,11 @@ export function GoalsPage() {
           {goals.map((goal) => {
             const pct = Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100));
             const remaining = Math.max(0, goal.targetAmount - goal.currentAmount);
-            const monthlyEst = estimateMonthlyDeposit(goal);
+            const pace = computeGoalPace(goal);
+            const suggestedDeposit =
+              pace && pace.monthlyDeposit > 0 && remaining > 0
+                ? Math.min(remaining, pace.monthlyDeposit)
+                : null;
 
             return (
               <div key={goal.id} className="taksa-card p-4 flex flex-col gap-3">
@@ -158,12 +168,32 @@ export function GoalsPage() {
                   {goal.deadlineDate ? (
                     <span>
                       Tenggat {formatShortDate(goal.deadlineDate)}
-                      {monthlyEst && monthlyEst > 0
-                        ? ` · ~${formatMoney(monthlyEst, currency, { masked, compact: true })}/bln`
+                      {pace && pace.remainingMonths > 0
+                        ? ` · Sisa ${pace.remainingMonths} bln`
+                        : ''}
+                      {pace && pace.monthlyDeposit > 0
+                        ? ` · ~${formatMoney(pace.monthlyDeposit, currency, { masked, compact: true })}/bln`
                         : ''}
                     </span>
                   ) : null}
                 </div>
+
+                {goal.status !== 'completed' && suggestedDeposit !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWalletId(wallets[0]?.id ?? '');
+                      setDeltaText(formatNumberInput(String(suggestedDeposit)));
+                      setAdjustGoalItem({ goal, mode: 'deposit' });
+                    }}
+                    className="min-h-[42px] px-3.5 rounded-2xl bg-[#8538FD]/14 border border-[#8538FD]/30 text-xs font-semibold text-primary hover:bg-[#8538FD]/20 active:scale-[0.99] transition-[background-color,transform] flex items-center justify-between gap-2 taksa-num"
+                  >
+                    <span>Sisihkan sesuai target bulan ini</span>
+                    <span>
+                      + {formatMoney(suggestedDeposit, currency, { masked, compact: true })}
+                    </span>
+                  </button>
+                ) : null}
 
                 <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--taksa-border-subtle)]">
                   <button

@@ -39,7 +39,7 @@ export function PrintReportView() {
             Buku Kas: {activeBook?.name ?? '-'} ({currency}) · Periode: {formatMonthLabel(selectedMonth)}
           </p>
         </div>
-        <p style={{ fontSize: '9pt', margin: 0 }}>
+        <p className="taksa-num" style={{ fontSize: '9pt', margin: 0 }}>
           Saldo Gabungan: {formatMoney(totalBalance, currency)}
         </p>
       </div>
@@ -55,10 +55,10 @@ export function PrintReportView() {
         </thead>
         <tbody>
           <tr>
-            <td>{formatMoney(summary.income, currency)}</td>
-            <td>{formatMoney(summary.expense, currency)}</td>
-            <td>{formatMoney(summary.net, currency, { signed: true })}</td>
-            <td>{summary.savingsRate}%</td>
+            <td className="taksa-num">{formatMoney(summary.income, currency)}</td>
+            <td className="taksa-num">{formatMoney(summary.expense, currency)}</td>
+            <td className="taksa-num">{formatMoney(summary.net, currency, { signed: true })}</td>
+            <td className="taksa-num">{summary.savingsRate}%</td>
           </tr>
         </tbody>
       </table>
@@ -80,8 +80,8 @@ export function PrintReportView() {
               {top.map((item) => (
                 <tr key={item.categoryId}>
                   <td>{item.name}</td>
-                  <td>{formatMoney(item.total, currency)}</td>
-                  <td>{item.sharePercent}%</td>
+                  <td className="taksa-num">{formatMoney(item.total, currency)}</td>
+                  <td className="taksa-num">{item.sharePercent}%</td>
                 </tr>
               ))}
             </tbody>
@@ -116,7 +116,7 @@ export function PrintReportView() {
                 <td>{tx.type === 'transfer' ? 'Transfer' : (catMap.get(tx.categoryId ?? '') ?? '-')}</td>
                 <td>{walletMap.get(tx.walletId) ?? '-'}</td>
                 <td>{tx.note || '-'}</td>
-                <td>{formatMoney(tx.amount, currency)}</td>
+                <td className="taksa-num">{formatMoney(tx.amount, currency)}</td>
               </tr>
             ))
           )}

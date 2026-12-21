@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceRecurringDate,
   computeBudgetStatuses,
+  computeDailySafeSpend,
   computeMonthlySummary,
+  computePeriodReport,
   computeSixMonthTrend,
   computeTopExpenseCategories,
   computeWalletBalance,
   filterTransactions,
+  resolveActiveCycleMonth,
+  resolveBudgetCycleWindow,
 } from '../../src/data/balanceEngine';
 import type { Budget, Category, Transaction, Wallet } from '../../src/types/finance';
 
@@ -131,5 +135,69 @@ describe('balanceEngine integer accuracy & reconciliation', () => {
     expect(advanceRecurringDate('2026-01-31', 'monthly', 31)).toBe('2026-02-28');
     expect(advanceRecurringDate('2026-12-31', 'monthly', 31)).toBe('2027-01-31');
     expect(advanceRecurringDate('2026-12-10', 'weekly', 10)).toBe('2026-12-17');
+  });
+
+  it('resolves payday-to-payday cycles (cycleStartDay = 25) and daily safe-to-spend accurately', () => {
+    expect(resolveActiveCycleMonth('2026-10-24', 25)).toBe('2026-10');
+    expect(resolveActiveCycleMonth('2026-10-25', 25)).toBe('2026-11');
+    expect(resolveActiveCycleMonth('2026-12-25', 25)).toBe('2027-01');
+
+    const win = resolveBudgetCycleWindow('2026-11', 25, '2026-11-15');
+    expect(win.startDate).toBe('2026-10-25');
+    expect(win.endDate).toBe('2026-11-24');
+    expect(win.daysRemaining).toBe(10); // 15 Nov .. 24 Nov inclusive
+
+    const budgets: Budget[] = [
+      {
+        id: 'bg-nov',
+        bookId: 'b1',
+        month: '2026-11',
+        categoryId: null,
+        limitAmount: 3_000_000,
+        createdAt: '',
+        updatedAt: '',
+      },
+    ];
+    const list: Transaction[] = [
+      tx({ id: 'p1', bookId: 'b1', type: 'expense', amount: 1_000_000, walletId: 'w1', date: '2026-10-28' }),
+      tx({ id: 'p2', bookId: 'b1', type: 'expense', amount: 120_000, walletId: 'w1', date: '2026-11-15' }),
+      // Outside this payday cycle (24 Oct belongs to previous cycle)
+      tx({ id: 'p-old', bookId: 'b1', type: 'expense', amount: 900_000, walletId: 'w1', date: '2026-10-24' }),
+    ];
+
+    const summary = computeMonthlySummary(list, 'b1', '2026-11', 25);
+    expect(summary.expense).toBe(1_120_000);
+
+    const safe = computeDailySafeSpend(list, budgets, 'b1', '2026-11-15', 25);
+    expect(safe.todayExpense).toBe(120_000);
+    expect(safe.cycleExpense).toBe(1_120_000);
+    // Remaining at start of day = 3,000,000 - 1,000,000 = 2,000,000 over 10 days => 200,000/day
+    expect(safe.dailyAllowance).toBe(200_000);
+    expect(safe.todayRemaining).toBe(80_000);
+    expect(safe.todayPercent).toBe(60);
+  });
+
+  it('builds week, month, and year period reports with stats and category breakdown', () => {
+    const categories: Category[] = [
+      { id: 'c-food', bookId: 'b1', name: 'Makan', type: 'expense', icon: 'Utensils', color: '#8538FD', isDefault: true, isArchived: false },
+      { id: 'c-tr', bookId: 'b1', name: 'Transport', type: 'expense', icon: 'Car', color: '#66B2FD', isDefault: true, isArchived: false },
+    ];
+    const list: Transaction[] = [
+      tx({ id: 'r1', bookId: 'b1', type: 'expense', amount: 80_000, walletId: 'w1', categoryId: 'c-food', date: '2026-12-14', note: 'Makan Siang' }),
+      tx({ id: 'r2', bookId: 'b1', type: 'expense', amount: 220_000, walletId: 'w1', categoryId: 'c-tr', date: '2026-12-15', note: 'Isi BBM Full' }),
+      tx({ id: 'r3', bookId: 'b1', type: 'income', amount: 5_000_000, walletId: 'w1', categoryId: null, date: '2026-12-15', note: 'Gaji' }),
+    ];
+
+    const weekExp = computePeriodReport(list, categories, 'b1', 'week', '2026-12-15', 'expense', 1);
+    expect(weekExp.bars).toHaveLength(7);
+    expect(weekExp.total).toBe(300_000);
+    expect(weekExp.txCount).toBe(2);
+    expect(weekExp.maxTx?.amount).toBe(220_000);
+    expect(weekExp.topCategory?.categoryId).toBe('c-tr');
+
+    const yearInc = computePeriodReport(list, categories, 'b1', 'year', '2026-12-15', 'income', 1);
+    expect(yearInc.bars).toHaveLength(12);
+    expect(yearInc.total).toBe(5_000_000);
+    expect(yearInc.bars[11].amount).toBe(5_000_000);
   });
 });

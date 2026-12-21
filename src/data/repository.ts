@@ -112,7 +112,10 @@ export interface FinanceRepository {
 
   listBooks(includeArchived?: boolean): Promise<Book[]>;
   createBook(name: string, currency?: string, icon?: string, initialWalletBalance?: number): Promise<Book>;
-  updateBook(id: string, patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'isArchived'>>): Promise<Book>;
+  updateBook(
+    id: string,
+    patch: Partial<Pick<Book, 'name' | 'currency' | 'icon' | 'cycleStartDay' | 'isArchived'>>,
+  ): Promise<Book>;
   deleteBook(id: string): Promise<void>;
 
   listWallets(bookId: string, includeArchived?: boolean): Promise<Wallet[]>;

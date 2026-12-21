@@ -1,0 +1,320 @@
+name: Build Android Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish signed APK to GitHub Releases (requires keystore secrets)'
+        required: false
+        type: boolean
+        default: false
+      release_notes:
+        description: 'Optional custom release notes (Markdown)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android-apk:
+    name: Test, Build & Sign Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Setup Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 36 and Build-Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests (Vitest)
+        run: npm test
+
+      - name: Resolve release metadata and versionCode
+        id: meta
+        shell: bash
+        env:
+          INPUT_PUBLISH: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p "require('./package.json').version.trim()")"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/}"
+            APP_VERSION="${RAW_TAG#v}"
+            SHOULD_PUBLISH="true"
+            if [[ "${APP_VERSION}" != "${PKG_VERSION}" ]]; then
+              echo "::warning::Tag version (${APP_VERSION}) differs from package.json (${PKG_VERSION}); using tag version."
+            fi
+          else
+            APP_VERSION="${PKG_VERSION}"
+            RAW_TAG="v${APP_VERSION}"
+            if [[ "${INPUT_PUBLISH}" == "true" ]]; then
+              SHOULD_PUBLISH="true"
+            else
+              SHOULD_PUBLISH="false"
+            fi
+          fi
+
+          if [[ ! "${APP_VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            echo "::error::Invalid SemVer version: ${APP_VERSION}"
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          if (( VERSION_CODE < 1 )); then
+            VERSION_CODE=1
+          fi
+
+          if (( MAJOR == 0 )) || [[ "${APP_VERSION}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "should_publish=${SHOULD_PUBLISH}" >> "$GITHUB_OUTPUT"
+
+          echo "Resolved Taksa ${RAW_TAG} (versionName=${APP_VERSION}, versionCode=${VERSION_CODE}, prerelease=${IS_PRERELEASE}, publish=${SHOULD_PUBLISH})"
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Compile Android release APK with Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i 's/\r$//' android/gradlew
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleRelease --no-daemon \
+            -PtaksaVersionName="${{ steps.meta.outputs.app_version }}" \
+            -PtaksaVersionCode="${{ steps.meta.outputs.version_code }}"
+
+      - name: Zipalign, sign, and verify APK
+        id: sign
+        shell: bash
+        env:
+          TAKSA_KEYSTORE_BASE64: ${{ secrets.TAKSA_KEYSTORE_BASE64 }}
+          TAKSA_KEYSTORE_PASS: ${{ secrets.TAKSA_KEYSTORE_PASS }}
+          TAKSA_KEY_ALIAS: ${{ secrets.TAKSA_KEY_ALIAS }}
+          TAKSA_KEY_PASS: ${{ secrets.TAKSA_KEY_PASS }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          SHOULD_PUBLISH: ${{ steps.meta.outputs.should_publish }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [[ ! -f "${UNSIGNED_APK}" ]]; then
+            echo "::error::Unsigned APK not found at ${UNSIGNED_APK}"
+            exit 1
+          fi
+
+          BUILD_TOOLS_DIR="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [[ -z "${BUILD_TOOLS_DIR}" || ! -x "${BUILD_TOOLS_DIR}/zipalign" || ! -x "${BUILD_TOOLS_DIR}/apksigner" ]]; then
+            echo "::error::Android build-tools (zipalign/apksigner) not found under ${ANDROID_HOME}/build-tools"
+            exit 1
+          fi
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/taksa-release.jks"
+          KEY_ALIAS="${TAKSA_KEY_ALIAS:-taksa}"
+
+          if [[ -n "${TAKSA_KEYSTORE_BASE64}" && -n "${TAKSA_KEYSTORE_PASS}" ]]; then
+            printf '%s' "${TAKSA_KEYSTORE_BASE64}" | tr -d '\r\n' | base64 --decode > "${KEYSTORE_FILE}"
+            chmod 600 "${KEYSTORE_FILE}"
+            export KS_PASS="${TAKSA_KEYSTORE_PASS}"
+            export KEY_PASS="${TAKSA_KEY_PASS:-${TAKSA_KEYSTORE_PASS}}"
+            SIGNING_MODE="release"
+            APK_NAME="Taksa-v${APP_VERSION}.apk"
+          elif [[ "${SHOULD_PUBLISH}" == "true" ]]; then
+            echo "::error::Cannot publish a GitHub Release without permanent signing secrets (TAKSA_KEYSTORE_BASE64 and TAKSA_KEYSTORE_PASS)."
+            exit 1
+          else
+            echo "::notice::Release keystore secrets are not configured; generating an ephemeral CI test keystore for artifact verification only."
+            EPHEMERAL_PASS="$(openssl rand -hex 20)"
+            export KS_PASS="${EPHEMERAL_PASS}"
+            export KEY_PASS="${EPHEMERAL_PASS}"
+            keytool -genkeypair -noprompt \
+              -keystore "${KEYSTORE_FILE}" \
+              -storetype PKCS12 \
+              -alias "${KEY_ALIAS}" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -storepass:env KS_PASS \
+              -keypass:env KEY_PASS \
+              -dname "CN=Taksa CI Test, OU=CI, O=Taksa, L=Indonesia, ST=ID, C=ID"
+            chmod 600 "${KEYSTORE_FILE}"
+            SIGNING_MODE="ephemeral-ci"
+            APK_NAME="Taksa-v${APP_VERSION}-ci-test.apk"
+          fi
+
+          mkdir -p release
+          ALIGNED_APK="release/aligned.apk"
+          FINAL_APK="release/${APK_NAME}"
+
+          "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 "${UNSIGNED_APK}" "${ALIGNED_APK}"
+          "${BUILD_TOOLS_DIR}/apksigner" sign \
+            --ks "${KEYSTORE_FILE}" \
+            --ks-key-alias "${KEY_ALIAS}" \
+            --ks-pass "env:KS_PASS" \
+            --key-pass "env:KEY_PASS" \
+            --out "${FINAL_APK}" \
+            "${ALIGNED_APK}"
+          rm -f "${ALIGNED_APK}"
+
+          "${BUILD_TOOLS_DIR}/apksigner" verify --print-certs "${FINAL_APK}"
+
+          APK_SHA256="$(sha256sum "${FINAL_APK}" | awk '{print toupper($1)}')"
+          APK_SIZE_BYTES="$(stat -c%s "${FINAL_APK}")"
+          APK_SIZE_MB="$(awk -v b="${APK_SIZE_BYTES}" 'BEGIN { printf "%.2f", b / 1048576 }')"
+
+          printf '%s  %s\n' "${APK_SHA256}" "${APK_NAME}" > release/SHA256SUMS.txt
+
+          export APK_NAME APK_SHA256 APK_SIZE_BYTES
+          node -e '
+            const fs = require("fs");
+            const repo = process.env.GITHUB_REPOSITORY || "Aydrz/taksa";
+            const version = process.env.APP_VERSION;
+            const tag = process.env.TAG;
+            const apkName = process.env.APK_NAME;
+            const notes = (process.env.CUSTOM_NOTES || "").trim() || `Rilis Taksa ${tag}`;
+            const manifest = {
+              version,
+              versionCode: Number(process.env.VERSION_CODE),
+              tag,
+              prerelease: process.env.IS_PRERELEASE === "true",
+              apkName,
+              apkSizeBytes: Number(process.env.APK_SIZE_BYTES),
+              apkSha256: process.env.APK_SHA256,
+              apkUrl: `https://github.com/${repo}/releases/download/${tag}/${apkName}`,
+              releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+              publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              notes,
+            };
+            fs.writeFileSync("release/version.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
+          '
+
+          echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=${FINAL_APK}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_bytes=${APK_SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_mb=${APK_SIZE_MB}" >> "$GITHUB_OUTPUT"
+
+          echo "Signed ${FINAL_APK} (${APK_SIZE_MB} MB, mode=${SIGNING_MODE})"
+          echo "SHA-256: ${APK_SHA256}"
+
+      - name: Upload APK build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: taksa-android-${{ steps.meta.outputs.tag }}-${{ steps.sign.outputs.signing_mode }}
+          path: |
+            release/${{ steps.sign.outputs.apk_name }}
+            release/SHA256SUMS.txt
+            release/version.json
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_publish == 'true' && steps.sign.outputs.signing_mode == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          APK_NAME: ${{ steps.sign.outputs.apk_name }}
+          APK_PATH: ${{ steps.sign.outputs.apk_path }}
+          APK_SHA256: ${{ steps.sign.outputs.apk_sha256 }}
+          APK_SIZE_MB: ${{ steps.sign.outputs.apk_size_mb }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          {
+            if [[ -n "${CUSTOM_NOTES}" ]]; then
+              printf '%s\n\n' "${CUSTOM_NOTES}"
+            else
+              printf 'Automated signed Android APK release for **Taksa %s** (`versionCode %s`).\n\n' "${TAG}" "${VERSION_CODE}"
+            fi
+            printf '### Verification\n'
+            printf -- '- **APK:** `%s` (%s MB)\n' "${APK_NAME}" "${APK_SIZE_MB}"
+            printf -- '- **SHA-256:** `%s`\n' "${APK_SHA256}"
+          } > "${NOTES_FILE}"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              "${APK_PATH}" \
+              release/SHA256SUMS.txt \
+              release/version.json \
+              --clobber
+            gh release edit "${TAG}" --notes-file "${NOTES_FILE}"
+          else
+            PRERELEASE_FLAG=()
+            if [[ "${IS_PRERELEASE}" == "true" ]]; then
+              PRERELEASE_FLAG=(--prerelease)
+            fi
+            gh release create "${TAG}" \
+              "${APK_PATH}" \
+              release/SHA256SUMS.txt \
+              release/version.json \
+              --target "${GITHUB_SHA}" \
+              --title "Taksa ${TAG}" \
+              --notes-file "${NOTES_FILE}" \
+              "${PRERELEASE_FLAG[@]}"
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/taksa-release.jks"
