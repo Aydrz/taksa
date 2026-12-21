@@ -23,16 +23,16 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-18181B?style=flat-square&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/Capacitor-8_Android-18181B?style=flat-square&logo=capacitor&logoColor=119EFF" alt="Capacitor 8 Android" />
   <img src="https://img.shields.io/badge/Storage-IndexedDB_Local-18181B?style=flat-square" alt="IndexedDB Local-First" />
-  <img src="https://img.shields.io/badge/Vitest-58%2F58_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 58 of 58 Passed" />
+  <img src="https://img.shields.io/badge/Vitest-61%2F61_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 61 of 61 Passed" />
   <img src="https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square" alt="MIT License" />
 </p>
 
 <p>
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.0/Taksa-v0.2.0.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.0_(45.9_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.0 Pre-release APK" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.1/Taksa-v0.2.1.apk">
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.1_(45.95_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.1 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.0">
-    <img src="https://img.shields.io/badge/Pre--release-v0.2.0_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.0" />
+  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.1">
+    <img src="https://img.shields.io/badge/Pre--release-v0.2.1_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.1" />
   </a>
 </p>
 
@@ -50,9 +50,9 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </div>
 
 > [!NOTE]
-> **Pre-release `v0.2.0` (`versionCode 200`, `45.9 MB`):** Signed automatically via GitHub Actions with bundled offline Google ML Kit OCR, Voice-to-Ledger (`id-ID`), 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Watchlist, Android `BiometricPrompt`, Offline `AlarmManager` Reminders, and App Shortcuts.
-> **SHA-256 (`Taksa-v0.2.0.apk`):** `0CC65ED1EF6595E6ED3B385EC46005E791A498C01D5D00233F3CDE5506FCA8EB`
-> **Upgrading from `v0.1.0`:** Because `v0.2.0` transitions to the permanent CI release signing key, export a JSON backup in Settings before uninstalling `v0.1.0` and installing `v0.2.0`. All future updates from `v0.2.0` onward upgrade in-place via the built-in OTA updater.
+> **Pre-release `v0.2.1` (`versionCode 201`, `45.95 MB`):** Adds native Android `RECORD_AUDIO` runtime permission flow & native-first Indonesian voice capture, **2 adaptive Light/Dark Android Home Screen Widgets** (`4x2` Balance & Quick Entry with privacy toggle + `4x1` Quick Action Bar, with 1-tap pinning in Settings), and automatic WebView Service Worker cache cleanup on APK upgrades, building on bundled offline Google ML Kit OCR, 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Watchlist, Android `BiometricPrompt`, Offline `AlarmManager` Reminders, and App Shortcuts.
+> **SHA-256 (`Taksa-v0.2.1.apk`):** `DB1545E432279693331C2BA233DBEFB0AA17D71452F2669E17EF00547E75FA5C`
+> **Upgrading:** Users on `v0.2.0` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.1.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
 
 ---
 
@@ -108,7 +108,7 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Fast Entry: Quick-Chat, Voice-to-Ledger, 1-Tap Presets &amp; Numpad
 - **Natural Indonesian Multi-Item Parser (`src/data/smartParser.ts`):** Type or paste lines such as `kopi 25rb gopay, parkir 2rb tunai` or `gaji masuk 8,5jt` to detect multiple items, decimal-comma shorthand (`rb`, `k`, `jt`), wallets, and categories in one pass.
-- **Voice-to-Ledger (`src/utils/voiceLedger.ts`):** Speak directly in Indonesian (`id-ID`) from the Home screen or Quick Add sheet using the Web Speech API with native Android `RecognizerIntent` fallback and spoken-number normalization (`tiga puluh ribu` -> `30000`, `delapan koma lima juta` -> `8,5jt`).
+- **Voice-to-Ledger (`src/utils/voiceLedger.ts`, `TaksaDevicePlugin.java`):** Speak directly in Indonesian (`id-ID`) from the Home screen, Quick Add sheet, or Android Home Screen Widget. On Android APK, triggers the native `RECORD_AUDIO` runtime permission prompt and launches native `RecognizerIntent` (with `SpeechRecognizer` service fallback and Android 11+ `<queries>` visibility) first; uses Web Speech API in desktop/mobile browsers, with spoken-number normalization (`tiga puluh ribu` -> `30000`, `delapan koma lima juta` -> `8,5jt`).
 - **1-Tap Quick Presets (`src/data/quickPresets.ts`, `QuickPresetsSheet.tsx`):** Customizable instant-log chips for frequent small purchases (such as Parking, Coffee, Water Gallon, Fuel) with full CRUD and real soft-delete undo (`UndoToast.tsx`).
 - **Arithmetic Numpad (`QuickNumpad.tsx`):** Built-in calculator keypad (`evaluateQuickMath`) for splitting bills or summing receipts inside the entry form.
 
@@ -143,6 +143,7 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 - **Self-Hosted Typography:** UI labels use `Adwaita Sans` (`@fontsource/adwaita-sans`) and all currency/numeric displays use tabular `Google Sans Flex Variable` (`@fontsource-variable/google-sans-flex`) bundled offline as `.woff2`.
 - **Custom Mobile Pickers &amp; Motion:** Custom `TaksaSelect` sheet picker replaces native `<select>` elements across Android WebView, paired with smooth `transform`/`opacity` transitions, animated balance rollups (`AnimatedMoney.tsx`), and per-action busy locks (`useAsyncAction.ts`).
 - **PIN + Android Biometric Unlock (`PinLockOverlay.tsx`, `TaksaDevicePlugin.java`):** Local 6-digit PIN derived via Web Crypto `PBKDF2` (`100,000` iterations, `SHA-256`) with cooldown, paired with native Android `BiometricPrompt` fingerprint/face unlock.
+- **Android Home Screen Widgets (`TaksaSummaryWidgetProvider.java`, `TaksaQuickBarWidgetProvider.java`, `TaksaWidgetStore.java`):** Two adaptive Light/Dark home screen widgets matching Taksa's design tokens: **Taksa - Saldo & Catat Cepat (`4x2`)** showing live book balance, monthly cashflow, daily safe-spend, inline privacy eye toggle, and 4 quick actions (`Catat`, `Suara`, `Struk`, `Pindah`), plus **Taksa - Pintasan Cepat (`4x1`)** compact bar. Synced automatically on every transaction and pinnable in 1 tap from Settings on Android 8+.
 - **Offline Reminders &amp; Home Screen App Shortcuts (`TaksaReminderReceiver.java`, `shortcuts.xml`):** Local `AlarmManager` daily check-in notifications (only triggers if no entry was recorded that day), `09:00` `H-1` upcoming bill reminders with `BOOT_COMPLETED` restore, and long-press launcher shortcuts (`Catat Cepat`, `Scan Struk`, `Transfer`).
 - **Schema-Validated Backups:** Full JSON snapshot export and restore validated with `Zod` before writing to IndexedDB (`src/data/backupService.ts`).
 
@@ -152,22 +153,22 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Verify the Sideloaded APK
 
-After downloading `Taksa-v0.2.0.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.0), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.0/SHA256SUMS.txt) or [public/version.json](./public/version.json):
+After downloading `Taksa-v0.2.1.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.1), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.1/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\Taksa-v0.2.0.apk -Algorithm SHA256
+Get-FileHash .\Taksa-v0.2.1.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum Taksa-v0.2.0.apk
+sha256sum Taksa-v0.2.1.apk
 ```
 
-Expected digest (`v0.2.0`):
+Expected digest (`v0.2.1`):
 
 ```text
-0CC65ED1EF6595E6ED3B385EC46005E791A498C01D5D00233F3CDE5506FCA8EB
+DB1545E432279693331C2BA233DBEFB0AA17D71452F2669E17EF00547E75FA5C
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
@@ -181,7 +182,7 @@ Installed Android devices can check for newer releases directly from the **Setti
   [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
           |
           v
-  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200)
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201)
           |
           v
   [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,
@@ -197,8 +198,8 @@ Installed Android devices can check for newer releases directly from the **Setti
 
 - **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Adwaita Sans` (`@fontsource/adwaita-sans`) + `Google Sans Flex Variable` (`@fontsource-variable/google-sans-flex`)
 - **Local Persistence, OCR &amp; Validation:** Dexie `4.0` (IndexedDB), `Zod` `3.24`, `tesseract.js` `7.0` (Web fallback), Google ML Kit Text Recognition `16.0.1` (Android native offline OCR)
-- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **89** precache entries at `2471.64 KiB`) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
-- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**58/58** unit tests across **12** test files)
+- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **89** precache entries at `2476.81 KiB`, Web/PWA only; disabled on native Capacitor WebView with automatic stale cache cleanup on APK upgrades) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
+- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**61/61** unit tests across **12** test files)
 
 ---
 
@@ -210,13 +211,16 @@ taksa/
 │   └── build-android-apk.yml    Automated CI/CD: test, Vite build, Capacitor sync, Gradle APK, sign & Release
 ├── android/
 │   └── app/src/main/java/id/taksa/app/
-│       ├── MainActivity.java              Share intent (ACTION_SEND) & app shortcut deep-link router
-│       ├── TaksaDevicePlugin.java         BiometricPrompt, RecognizerIntent voice, AlarmManager reminders
-│       ├── TaksaNotificationListener.java Opt-in Indonesian bank notification filter (OTP/PIN blocked)
-│       ├── TaksaNotifPlugin.java          Notification capture & shared-text queue bridge
-│       ├── TaksaOcrPlugin.java            On-device Google ML Kit receipt text recognition
-│       ├── TaksaReminderReceiver.java     Daily check-in, H-1 bill alert & BOOT_COMPLETED alarm restorer
-│       └── TaksaUpdaterPlugin.java        Allowlisted GitHub APK downloader, SHA-256 check & installer
+│       ├── MainActivity.java                 Share intent (ACTION_SEND), deep-link router & APK-upgrade SW cache cleaner
+│       ├── TaksaDevicePlugin.java            BiometricPrompt, RECORD_AUDIO permission + voice, reminders & widget sync/pin
+│       ├── TaksaNotificationListener.java    Opt-in Indonesian bank notification filter (OTP/PIN blocked)
+│       ├── TaksaNotifPlugin.java             Notification capture & shared-text queue bridge
+│       ├── TaksaOcrPlugin.java               On-device Google ML Kit receipt text recognition
+│       ├── TaksaQuickBarWidgetProvider.java  4x1 Android Home Screen quick-action widget
+│       ├── TaksaReminderReceiver.java        Daily check-in, H-1 bill alert & BOOT_COMPLETED alarm restorer
+│       ├── TaksaSummaryWidgetProvider.java   4x2 Android Home Screen balance + privacy toggle widget
+│       ├── TaksaUpdaterPlugin.java           Allowlisted GitHub APK downloader, SHA-256 check & installer
+│       └── TaksaWidgetStore.java             Local SharedPreferences widget snapshot & RemoteViews builder
 ├── docs/media/                  Adaptive dark/light header marks, animated preview GIF & screenshots
 ├── public/
 │   ├── icons/                   6 core PWA/favicon icons (favicon.ico/.svg, apple-touch, 192/512)
@@ -238,7 +242,7 @@ taksa/
 │   ├── styles/                  Tailwind v4 setup, color/motion/font tokens, print stylesheet
 │   ├── types/                   TypeScript domain entities
 │   └── utils/                   Async locks, currency/date formatters, image resizer, motion math, OCR, voice & Android bridges
-└── tests/unit/                  12 Vitest unit test suites (58 tests)
+└── tests/unit/                  12 Vitest unit test suites (61 tests)
 ```
 
 ---
