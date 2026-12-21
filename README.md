@@ -59,11 +59,11 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 ## Product Preview
 
 <div align="center">
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.0/taksa-preview.mp4">
-    <img src="./docs/media/taksa-preview.gif" width="760" alt="Taksa v0.2.0 animated walkthrough showing Home balance, Live XAU/IDR watchlist, Voice-to-Ledger and on-device Receipt OCR, 37 wallet card identities, Payday Cycle analytics, Fixed-Cost Audit, and Android Biometrics and OTA settings" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.4.2/taksa-preview.mp4">
+    <img src="./docs/media/taksa-preview.gif" width="800" alt="Taksa v0.2.4.2 animated walkthrough showing Android 4x2 and 4x1 home widgets, manual-stop Voice-to-Ledger, 2D ML Kit Receipt OCR, Pure Cashflow Planning, 24K Gold Gram Wallets, and Offline Android SAF Auto-Backup JSON" />
   </a>
   <br />
-  <sub>20-second 1080p30 UI walkthrough preview captured on `v0.2.0` (760x428 GIF, 4.80 MB). Click to open or download the <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.0/taksa-preview.mp4">full 1080p MP4 (7.83 MB)</a> from <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.0">Pre-release v0.2.0</a>.</sub>
+  <sub>20-second 1080p30 walkthrough preview for `v0.2.4.2` (800x450 GIF, 1.69 MB). Click to open or download the <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.4.2/taksa-preview.mp4">full 1080p HD MP4 with audio (3.39 MB)</a> from <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.4.2">Pre-release v0.2.4.2</a>.</sub>
 </div>
 
 ---
