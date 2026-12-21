@@ -1,13 +1,13 @@
 {
-    "version":  "0.1.0",
-    "versionCode":  100,
-    "tag":  "v0.1.0",
-    "prerelease":  true,
-    "apkName":  "Taksa-v0.1.0.apk",
-    "apkSizeBytes":  3758469,
-    "apkSha256":  "90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C",
-    "apkUrl":  "https://github.com/Aydrz/taksa/releases/download/v0.1.0/Taksa-v0.1.0.apk",
-    "releaseUrl":  "https://github.com/Aydrz/taksa/releases/tag/v0.1.0",
-    "publishedAt":  "2026-12-12T19:42:53Z",
-    "notes":  "Rilis Awal (Pre-release) Taksa v0.1.0: aplikasi keuangan pribadi \u0026 usaha 100% luring, CRUD penuh Buku Kas \u0026 Dompet, pemilih kustom TaksaSelect, serta pembaruan APK otomatis."
+  "version": "0.2.0",
+  "versionCode": 200,
+  "tag": "v0.2.0",
+  "prerelease": true,
+  "apkName": "Taksa-v0.2.0.apk",
+  "apkSizeBytes": 48167773,
+  "apkSha256": "0CC65ED1EF6595E6ED3B385EC46005E791A498C01D5D00233F3CDE5506FCA8EB",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.0/Taksa-v0.2.0.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.0",
+  "publishedAt": "2026-12-21T09:23:25Z",
+  "notes": "Pre-release Taksa v0.2.0: Catat Suara id-ID, Preset 1-Ketuk + Undo, Scan Struk OCR offline (ML Kit Android & Tesseract Web), Siklus Gajian & Audit Langganan H-1, Watchlist XAU/IDR realtime, Biometrik Android, Pengingat Lokal & App Shortcuts, serta tipografi Adwaita Sans + Google Sans Flex."
 }

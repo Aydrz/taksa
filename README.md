@@ -28,11 +28,11 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </p>
 
 <p>
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.1.0/Taksa-v0.1.0.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.1.0_(3.6_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.1.0 Pre-release APK" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.0/Taksa-v0.2.0.apk">
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.0_(45.9_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.0 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases">
-    <img src="https://img.shields.io/badge/GitHub_Releases-Pre--releases_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Releases" />
+  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.0">
+    <img src="https://img.shields.io/badge/Pre--release-v0.2.0_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.0" />
   </a>
 </p>
 
@@ -50,8 +50,9 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </div>
 
 > [!NOTE]
-> **Active Development (`v0.2.0`, `versionCode 200`):** The `main` branch is bumped to `0.2.0` with Voice-to-Ledger, on-device Receipt Camera OCR (ML Kit + Tesseract.js), 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Market Watchlist, Android Biometrics, Local Reminders, App Shortcuts, and automated GitHub Actions APK builds.
-> **Latest Published Pre-release APK (`v0.1.0`, `versionCode 100`):** `Taksa-v0.1.0.apk` (`SHA-256`: `90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C`). Signed `v0.2.0` APK assets are published automatically when the `v0.2.0` tag workflow completes.
+> **Pre-release `v0.2.0` (`versionCode 200`, `45.9 MB`):** Signed automatically via GitHub Actions with bundled offline Google ML Kit OCR, Voice-to-Ledger (`id-ID`), 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Watchlist, Android `BiometricPrompt`, Offline `AlarmManager` Reminders, and App Shortcuts.
+> **SHA-256 (`Taksa-v0.2.0.apk`):** `0CC65ED1EF6595E6ED3B385EC46005E791A498C01D5D00233F3CDE5506FCA8EB`
+> **Upgrading from `v0.1.0`:** Because `v0.2.0` transitions to the permanent CI release signing key, export a JSON backup in Settings before uninstalling `v0.1.0` and installing `v0.2.0`. All future updates from `v0.2.0` onward upgrade in-place via the built-in OTA updater.
 
 ---
 
@@ -151,22 +152,22 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Verify the Sideloaded APK
 
-After downloading a signed release APK from [GitHub Releases](https://github.com/Aydrz/taksa/releases), verify its `SHA-256` checksum against the release `SHA256SUMS.txt` asset or [public/version.json](./public/version.json):
+After downloading `Taksa-v0.2.0.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.0), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.0/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\Taksa-v0.1.0.apk -Algorithm SHA256
+Get-FileHash .\Taksa-v0.2.0.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum Taksa-v0.1.0.apk
+sha256sum Taksa-v0.2.0.apk
 ```
 
-Expected digest for published `v0.1.0`:
+Expected digest (`v0.2.0`):
 
 ```text
-90E3C47E7EF4886DF60E0B5517960AA9D62F4FC0F88D5785FCCB1B1F1BA7524C
+0CC65ED1EF6595E6ED3B385EC46005E791A498C01D5D00233F3CDE5506FCA8EB
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
