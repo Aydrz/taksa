@@ -1,13 +1,13 @@
 {
-  "version": "0.2.3",
-  "versionCode": 203,
-  "tag": "v0.2.3",
+  "version": "0.2.4",
+  "versionCode": 204,
+  "tag": "v0.2.4",
   "prerelease": true,
-  "apkName": "Taksa-v0.2.3.apk",
-  "apkSizeBytes": 48205477,
-  "apkSha256": "4D20EC9D7BC24F737E91225778DBBCD9B1BFABB82E8F0755372D2DF7DE1C633F",
-  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.3/Taksa-v0.2.3.apk",
-  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.3",
-  "publishedAt": "2026-12-21T11:33:05Z",
-  "notes": "Pre-release Taksa v0.2.3: perombakan total Scan Foto Struk dengan kamera native Android (izin CAMERA + ExifInterface rotasi tegak), rekonstruksi baris 2D ML Kit agar struk 2 kolom akurat, penolakan barcode/nomor HP/ID, dukungan struk Alfamart/Indomaret/QRIS/m-banking, koreksi silang TUNAI-KEMBALI, serta chip 1-ketuk angka kandidat & nama barang."
+  "apkName": "Taksa-v0.2.4.apk",
+  "apkSizeBytes": 48217853,
+  "apkSha256": "574EB3102A5773AEDBF5F1A62814E6D1F1989A7DECE221CDA95617ABCBE5F6F1",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4/Taksa-v0.2.4.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4",
+  "publishedAt": "2026-12-21T15:05:30Z",
+  "notes": "Pre-release Taksa v0.2.4: hadirnya modul Rencana Arus Kas murni (simulasi rencana pemasukan & pengeluaran terpisah dari saldo kas, 3 mode input: manual 1 per 1, ketik cepat campuran, atau impor jadwal rutin, serta eksekusi 1 ketuk Terima/Catat menjadi transaksi nyata) dan dukungan Dompet Investasi Emas 24K (99,9%) dalam satuan gram dengan kalkulasi otomatis spot XAU/IDR dan tombol Sinkron Spot."
 }

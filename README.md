@@ -23,16 +23,16 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-18181B?style=flat-square&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/Capacitor-8_Android-18181B?style=flat-square&logo=capacitor&logoColor=119EFF" alt="Capacitor 8 Android" />
   <img src="https://img.shields.io/badge/Storage-IndexedDB_Local-18181B?style=flat-square" alt="IndexedDB Local-First" />
-  <img src="https://img.shields.io/badge/Vitest-70%2F70_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 70 of 70 Passed" />
+  <img src="https://img.shields.io/badge/Vitest-78%2F78_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 78 of 78 Passed" />
   <img src="https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square" alt="MIT License" />
 </p>
 
 <p>
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.3/Taksa-v0.2.3.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.3_(45.97_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.3 Pre-release APK" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.4/Taksa-v0.2.4.apk">
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.4_(45.98_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.4 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.3">
-    <img src="https://img.shields.io/badge/Pre--release-v0.2.3_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.3" />
+  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.4">
+    <img src="https://img.shields.io/badge/Pre--release-v0.2.4_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.4" />
   </a>
 </p>
 
@@ -50,9 +50,9 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </div>
 
 > [!NOTE]
-> **Pre-release `v0.2.3` (`versionCode 203`, `45.97 MB`):** Overhauls on-device Receipt OCR with **native Android camera capture** (`CAMERA` runtime permission + `FileProvider` + `ExifInterface` orientation + native gallery picker), **2D bounding-box row reconstruction** in ML Kit so two-column receipts keep item labels aligned with right-hand prices, full-resolution RGB input for ML Kit, strict barcode/ID/phone rejection, Alfamart/Indomaret/QRIS/m-banking proof parsing, `TUNAI - KEMBALI` cross-check, and 1-tap candidate amount & item chips in Review. Builds on `v0.2.2` clean item-only transaction names & continuous manual-stop microphone, Play Protect-clean packaging, and 2 Android Home Screen Widgets.
-> **SHA-256 (`Taksa-v0.2.3.apk`):** `4D20EC9D7BC24F737E91225778DBBCD9B1BFABB82E8F0755372D2DF7DE1C633F`
-> **Upgrading:** Users on `v0.2.0` to `v0.2.2` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.3.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
+> **Pre-release `v0.2.4` (`versionCode 204`, `45.98 MB`):** Introduces **Rencana Arus Kas (Pure Cashflow Planning)** for simulating upcoming income and expenses separately from current wallet balances (manual 1-by-1, mixed quick-line parser, or optional recurring-rule import, with 1-tap **Terima / Catat** execution into real income or expense ledger entries and full Backup v1 support) plus **24K (99.9%) Gold Gram Investment Wallets** (`Emas 24K (99,9%)` preset + gram toggle on investment wallets, `+0.5g/+1g/+5g/+10g` chips, automatic valuation from live/cached `XAU/IDR` spot, and 1-tap **Sinkron Spot**). Builds on `v0.2.3` native Android Receipt OCR camera + 2D row layout, `v0.2.2` clean item-only names & manual-stop voice, Play Protect-clean packaging, and 2 Android Home Screen Widgets.
+> **SHA-256 (`Taksa-v0.2.4.apk`):** `574EB3102A5773AEDBF5F1A62814E6D1F1989A7DECE221CDA95617ABCBE5F6F1`
+> **Upgrading:** Users on `v0.2.0` to `v0.2.3` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.4.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
 
 ---
 
@@ -98,7 +98,7 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 | **Offline Access** | Full functionality across Web PWA and APK | Limited or read-only offline | Depends on spreadsheet client |
 | **Fast Input** | Natural chat, voice (`id-ID`), 1-tap presets, on-device OCR | Multi-screen forms or cloud-only AI | Manual cell typing |
 | **Books &amp; Cycles** | Multi-book CRUD (`IDR`/`USD`) + custom payday cycles | Often capped on free plans | Separate sheets or files |
-| **Wallet Card Visuals** | 37 local identities (`57` offline brand assets) | Generic rows or remote icon loads | Text cells |
+| **Wallet Card Visuals** | 38 local identities (`58` offline brand assets, incl. 24K Gold gram) | Generic rows or remote icon loads | Text cells |
 | **Android Security &amp; Alerts** | Local `PBKDF2` PIN + `BiometricPrompt` + `AlarmManager` | Cloud push servers and remote sessions | File-level passwords only |
 | **App Updates (APK)** | Built-in `SHA-256` GitHub Release updater + CI builds | App store distribution queue | Not applicable |
 
@@ -116,25 +116,26 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 - **Offline Camera &amp; Gallery Receipt Scanner (`ReceiptScanSheet.tsx`, `src/utils/receiptOcr.ts`, `src/data/receiptParser.ts`):** Runs locally via bundled Google ML Kit Text Recognition (`TaksaOcrPlugin.java`) on Android with native `CAMERA` capture, `ExifInterface` auto-rotation, native gallery picker, and 2D bounding-box row reconstruction (plus lazy-loaded `tesseract.js` in Web/PWA), extracting merchant, line items, total (with `TUNAI - KEMBALI` cross-check and barcode rejection), date, wallet, and category without uploading photos to any server.
 - **Staged Review Queue (`PendingReviewSheet.tsx`):** Review and approve captured entries from pasted bank notifications or Android `ACTION_SEND` text shares (`MainActivity.java`, `TaksaNotifPlugin.java`) without requiring system notification-listener access; OTP, PIN, CVV, and security messages are strictly skipped.
 
-### Payday Cycles, Daily Safe-to-Spend, Reports &amp; Fixed-Cost Audit
+### Cashflow Planning, Payday Cycles, Reports &amp; Fixed-Cost Audit
+- **Pure Cashflow Planning (`PlansPage.tsx`, `src/data/planService.ts`):** Plan expected inflows (salary, freelance, side income) and item-by-item outflows independently from existing cash balances, add entries via 1-by-1 manual form, mixed natural-language quick lines, or opt-in recurring schedule import, simulate optional expenses on/off, and execute items in 1 tap (**Terima** / **Catat**) into real income or expense transactions with estimate-vs-actual variance.
 - **Payday-to-Payday Budgeting (`src/data/balanceEngine.ts`, `BudgetPage.tsx`):** Configure each book's cycle start day (`cycleStartDay`, `1..28`), track Daily Safe-to-Spend pacing, inspect flexible `Week / Month / Year` bar reports (`PeriodBarChart.tsx`), and tap any category to drill straight into filtered History (`HistoryPage.tsx`) with swipe-left quick edit/delete.
 - **Subscription &amp; Fixed-Cost Audit (`src/data/subscriptionAudit.ts`, `RecurringPage.tsx`):** Totals active monthly fixed obligations, surfaces `H-1` to `H-3` due alerts, and detects untracked recurring bills from local transaction history with 1-tap `Jadikan Rutin` promotion.
 - **Goals, Debts &amp; Print Reports:** Savings goals with `Sisa X bln` completion estimates and 1-tap prefilled deposits (`GoalsPage.tsx`), receivable/payable partial-payment tracking (`DebtsPage.tsx`), interactive cashflow charts (`CashflowAreaChart.tsx`), and print-ready monthly statements (`PrintReportView.tsx` + `src/styles/print.css`).
 
-### Multi-Book Ledger, 37 Wallet Identities &amp; Live Market Watchlist
+### Multi-Book Ledger, 38 Wallet Identities, 24K Gold Gram &amp; Live Market Watchlist
 - **Multi-Book &amp; Dual-Currency Ledger:** Separate personal, household, savings, or side-business books (`IDR` / `USD`) with atomic Dexie `rw` transactions (`createBook`, `updateBook`, `deleteBook`).
-- **Wallet Deck &amp; Local Card Identities:** Built-in catalog of **37** wallet identities backed by **57** local assets under `public/logos/` (`40` providers, `13` badges, `4` networks: `GPN`, `VISA`, `Mastercard`, `QRIS`), editable initial balances, atomic transfers (`asyncLock.ts`), and custom square logo upload (`imageResize.ts`).
+- **Wallet Deck, 24K (99.9%) Gold Grams &amp; Local Card Identities:** Built-in catalog of **38** wallet identities backed by **58** local assets under `public/logos/` (`41` providers including `Emas 24K (99,9%)`, `13` badges, `4` networks: `GPN`, `VISA`, `Mastercard`, `QRIS`), optional gram-based **24K (99.9%)** valuation (`goldValuation.ts`) auto-calculated from live/cached `XAU/IDR` spot with 1-tap **Sinkron Spot**, editable initial balances, atomic transfers (`asyncLock.ts`), and custom square logo upload (`imageResize.ts`).
 - **Live `XAU/IDR` &amp; Customizable Market Watchlist (`MarketWatchlistCard.tsx`, `src/data/marketService.ts`):** Displays pinned spot gold (`XAU/IDR` per gram) alongside user-selected `Metal`, `FX`, and `Crypto` tickers fetched from free keyless public APIs (`api.gold-api.com`, `open.er-api.com`, `api.coingecko.com`) with local offline caching.
 
 <details>
-<summary>View all 37 built-in wallet providers</summary>
+<summary>View all 38 built-in wallet providers</summary>
 
 | Group | Count | Included Providers |
 | :--- | :---: | :--- |
 | **Traditional Banks** | 12 | Bank BNI, Bank BRI, Bank BCA, Bank Mandiri, Bank BSI, CIMB Niaga, Bank BTN, Bank Danamon, Permata Bank, Bank OCBC, Bank BJB, Bank Kalsel |
 | **Digital Banks** | 8 | Superbank, Bank Jago, SeaBank, blu by BCA Digital, Jenius, Bank Neo (BNC), Allo Bank, Krom Bank |
 | **E-Wallets** | 8 | GoPay, DANA, OVO, ShopeePay, LinkAja, AstraPay, i.Saku, Flip |
-| **Investments &amp; Gold** | 8 | Bibit, Stockbit, Bareksa, Ajaib, Pegadaian Emas, Pluang, Pintu, Indodax |
+| **Investments &amp; Gold** | 9 | Emas 24K (99,9%), Bibit, Stockbit, Bareksa, Ajaib, Pegadaian Emas, Pluang, Pintu, Indodax |
 | **Cash** | 1 | Tunai / Kas (+ custom uploaded provider logo option) |
 
 </details>
@@ -153,22 +154,22 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Verify the Sideloaded APK
 
-After downloading `Taksa-v0.2.3.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.3), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.3/SHA256SUMS.txt) or [public/version.json](./public/version.json):
+After downloading `Taksa-v0.2.4.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.4), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.4/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\Taksa-v0.2.3.apk -Algorithm SHA256
+Get-FileHash .\Taksa-v0.2.4.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum Taksa-v0.2.3.apk
+sha256sum Taksa-v0.2.4.apk
 ```
 
-Expected digest (`v0.2.3`):
+Expected digest (`v0.2.4`):
 
 ```text
-4D20EC9D7BC24F737E91225778DBBCD9B1BFABB82E8F0755372D2DF7DE1C633F
+574EB3102A5773AEDBF5F1A62814E6D1F1989A7DECE221CDA95617ABCBE5F6F1
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
@@ -182,7 +183,7 @@ Installed Android devices can check for newer releases directly from the **Setti
   [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
           |
           v
-  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201, 0.2.2 -> 202, 0.2.3 -> 203)
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201, 0.2.2 -> 202, 0.2.3 -> 203, 0.2.4 -> 204)
           |
           v
   [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,
@@ -198,8 +199,8 @@ Installed Android devices can check for newer releases directly from the **Setti
 
 - **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Adwaita Sans` (`@fontsource/adwaita-sans`) + `Google Sans Flex Variable` (`@fontsource-variable/google-sans-flex`)
 - **Local Persistence, OCR &amp; Validation:** Dexie `4.0` (IndexedDB), `Zod` `3.24`, `tesseract.js` `7.0` (Web fallback), Google ML Kit Text Recognition `16.0.1` (Android native offline OCR)
-- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **89** precache entries at `2476.81 KiB`, Web/PWA only; disabled on native Capacitor WebView with automatic stale cache cleanup on APK upgrades) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
-- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**61/61** unit tests across **12** test files)
+- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **90** precache entries at `2551.91 KiB`, Web/PWA only; disabled on native Capacitor WebView with automatic stale cache cleanup on APK upgrades) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
+- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**78/78** unit tests across **14** test files)
 
 ---
 
@@ -223,7 +224,7 @@ taksa/
 ├── docs/media/                  Adaptive dark/light header marks, animated preview GIF & screenshots
 ├── public/
 │   ├── icons/                   6 core PWA/favicon icons (favicon.ico/.svg, apple-touch, 192/512)
-│   ├── logos/                   57 local logo assets (40 providers, 13 badges, 4 networks)
+│   ├── logos/                   58 local logo assets (41 providers incl. emas-24k, 13 badges, 4 networks)
 │   └── version.json             Signed pre-release manifest (tag, versionCode, SHA-256)
 ├── scripts/
 │   └── build-apk.ps1            Local Windows PowerShell release pipeline (sync, Gradle, zipalign, apksigner)
@@ -235,13 +236,13 @@ taksa/
 │   │   ├── sheets/              AppUpdateSheet, PendingReviewSheet, PinLockOverlay, QuickAddSheet, QuickPresetsSheet, QuickSetupSheet, ReceiptScanSheet
 │   │   ├── ui/                  ActionButton, AnimatedMoney, BottomSheet, CategoryIcon, QuickNumpad, TaksaMark, TaksaSelect, UndoToast
 │   │   └── wallet/              ProviderLogo, WalletAvatar, WalletCardVisual
-│   ├── data/                    Dexie DB, IndexedDB repository, balance engine, smartParser, receiptParser, marketService, quickPresets, subscriptionAudit, backup/PIN, updater
+│   ├── data/                    Dexie DB, IndexedDB repository, balance engine, planService, goldValuation, smartParser, receiptParser, marketService, quickPresets, subscriptionAudit, backup/PIN, updater
 │   ├── hooks/                   useAppUpdater, useAsyncAction, useTaksaStore
-│   ├── pages/                   Home, Wallets, History, Budget, Goals, Debts, Recurring, Settings, More
+│   ├── pages/                   Home, Wallets, History, Budget, Plans, Goals, Debts, Recurring, Settings, More
 │   ├── styles/                  Tailwind v4 setup, color/motion/font tokens, print stylesheet
 │   ├── types/                   TypeScript domain entities
 │   └── utils/                   Async locks, currency/date formatters, image resizer, motion math, OCR, voice & Android bridges
-└── tests/unit/                  12 Vitest unit test suites (61 tests)
+└── tests/unit/                  14 Vitest unit test suites (78 tests)
 ```
 
 ---
