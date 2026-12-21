@@ -1,13 +1,13 @@
 {
-  "version": "0.2.4",
-  "versionCode": 204,
-  "tag": "v0.2.4",
+  "version": "0.2.4.2",
+  "versionCode": 2042,
+  "tag": "v0.2.4.2",
   "prerelease": true,
-  "apkName": "Taksa-v0.2.4.apk",
-  "apkSizeBytes": 48217853,
-  "apkSha256": "574EB3102A5773AEDBF5F1A62814E6D1F1989A7DECE221CDA95617ABCBE5F6F1",
-  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4/Taksa-v0.2.4.apk",
-  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4",
-  "publishedAt": "2026-12-21T15:05:30Z",
-  "notes": "Pre-release Taksa v0.2.4: hadirnya modul Rencana Arus Kas murni (simulasi rencana pemasukan & pengeluaran terpisah dari saldo kas, 3 mode input: manual 1 per 1, ketik cepat campuran, atau impor jadwal rutin, serta eksekusi 1 ketuk Terima/Catat menjadi transaksi nyata) dan dukungan Dompet Investasi Emas 24K (99,9%) dalam satuan gram dengan kalkulasi otomatis spot XAU/IDR dan tombol Sinkron Spot."
+  "apkName": "Taksa-v0.2.4.2.apk",
+  "apkSizeBytes": 48221949,
+  "apkSha256": "C6FF72DFFAEABB3C5CA7826CCDCDEFFD4FC8B99EACC3A6FE047B51F61BF58D6F",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4.2/Taksa-v0.2.4.2.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4.2",
+  "publishedAt": "2026-12-21T15:48:33Z",
+  "notes": "Pre-release Taksa v0.2.4.2: fitur Auto-Backup JSON Lokal ke folder pilihan di HP (Android Storage Access Framework / SAF, nol cloud, aman Play Protect, tahan uninstall) yang otomatis menyimpan taksa-autobackup-latest.json + rotasi cadangan harian (3/7/14/30 hari) setiap kali data berubah atau aplikasi diminimalkan, lengkap dengan tombol Backup Sekarang dan Pulihkan Folder langsung di Pengaturan."
 }
