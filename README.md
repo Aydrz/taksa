@@ -51,7 +51,7 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 
 > [!NOTE]
 > **Pre-release `v0.2.1` (`versionCode 201`, `45.95 MB`):** Adds native Android `RECORD_AUDIO` runtime permission flow & native-first Indonesian voice capture, **2 adaptive Light/Dark Android Home Screen Widgets** (`4x2` Balance & Quick Entry with privacy toggle + `4x1` Quick Action Bar, with 1-tap pinning in Settings), and automatic WebView Service Worker cache cleanup on APK upgrades, building on bundled offline Google ML Kit OCR, 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Watchlist, Android `BiometricPrompt`, Offline `AlarmManager` Reminders, and App Shortcuts.
-> **SHA-256 (`Taksa-v0.2.1.apk`):** `DB1545E432279693331C2BA233DBEFB0AA17D71452F2669E17EF00547E75FA5C`
+> **SHA-256 (`Taksa-v0.2.1.apk`):** `26245246C2AC8351D36E1BB611644A0C023AC43256D865BC44A3C4ADB483C524`
 > **Upgrading:** Users on `v0.2.0` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.1.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
 
 ---
@@ -168,7 +168,7 @@ sha256sum Taksa-v0.2.1.apk
 Expected digest (`v0.2.1`):
 
 ```text
-DB1545E432279693331C2BA233DBEFB0AA17D71452F2669E17EF00547E75FA5C
+26245246C2AC8351D36E1BB611644A0C023AC43256D865BC44A3C4ADB483C524
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
