@@ -14,7 +14,9 @@ import {
 } from '@phosphor-icons/react';
 import { currentTimeLocal, DEFAULT_CATEGORY_TEMPLATES, todayIsoLocal } from '../../data/defaultSeeds';
 import {
+  cleanTransactionName,
   evaluateQuickMath,
+  inferCategoryId,
   parseSmartEntryText,
   type ParsedSmartTransaction,
 } from '../../data/smartParser';
@@ -33,8 +35,8 @@ import { WalletAvatar } from '../wallet/WalletAvatar';
 const QUICK_AMOUNTS = [10_000, 20_000, 50_000, 100_000];
 const CHAT_EXAMPLES = [
   'bensin 30rb, es teh 5rb',
-  'makan siang warteg 18rb',
-  'gaji masuk 8,5jt',
+  'nasi warteg 18rb',
+  'gaji 8,5jt',
 ];
 
 const DEFAULT_CATEGORY_ORDER = new Map<string, number>(
@@ -85,7 +87,10 @@ export function QuickAddSheet() {
   const [note, setNote] = useState('');
   const [chatText, setChatText] = useState('');
   const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceStopping, setVoiceStopping] = useState(false);
+  const [autoMatchedCategory, setAutoMatchedCategory] = useState(false);
   const voiceRef = useRef<VoiceSessionHandle | null>(null);
+  const categoryManualRef = useRef(false);
   const [draftItems, setDraftItems] = useState<ParsedSmartTransaction[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [openPicker, setOpenPicker] = useState<'from' | 'to' | null>(null);
@@ -110,15 +115,34 @@ export function QuickAddSheet() {
   );
 
   useEffect(() => {
+    if (!quickAddOpen && voiceRef.current) {
+      voiceRef.current.abort();
+      voiceRef.current = null;
+      setVoiceListening(false);
+      setVoiceStopping(false);
+    }
+  }, [quickAddOpen]);
+
+  useEffect(() => {
+    return () => {
+      voiceRef.current?.abort();
+      voiceRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!quickAddOpen) return;
     const currentWallets = latestWalletsRef.current;
     const currentCategories = latestCategoriesRef.current;
     setFormError(null);
     setOpenPicker(null);
     setShowNumpad(false);
-    voiceRef.current?.stop();
+    voiceRef.current?.abort();
     voiceRef.current = null;
     setVoiceListening(false);
+    setVoiceStopping(false);
+    categoryManualRef.current = Boolean(editingTransaction);
+    setAutoMatchedCategory(false);
     setChatText('');
     setDraftItems([]);
     if (editingTransaction) {
@@ -188,24 +212,70 @@ export function QuickAddSheet() {
   const startVoiceCapture = () => {
     setFormError(null);
     setVoiceListening(true);
+    setVoiceStopping(false);
     voiceRef.current = startVoiceLedgerSession({
-      onInterim: (text) => setChatText(text),
+      onInterim: (text) => {
+        setChatText(text);
+        if (text.trim().length >= 3) {
+          const preview = parseSmartEntryText(text, {
+            bookId: activeBook?.id ?? '',
+            wallets: latestWalletsRef.current,
+            categories: latestCategoriesRef.current,
+            transactions: latestTransactionsRef.current,
+            defaultDate: date,
+            defaultTime: time,
+            source: 'chat',
+          });
+          setDraftItems(preview);
+        }
+      },
       onFinal: (normalized) => {
         setChatText(normalized);
         runChatParse(normalized);
         setVoiceListening(false);
+        setVoiceStopping(false);
         voiceRef.current = null;
       },
       onError: (msg) => {
         setFormError(msg);
         setVoiceListening(false);
+        setVoiceStopping(false);
         voiceRef.current = null;
       },
       onEnd: () => {
         setVoiceListening(false);
+        setVoiceStopping(false);
         voiceRef.current = null;
       },
     });
+  };
+
+  const abortVoiceCapture = () => {
+    if (!voiceRef.current) return;
+    voiceRef.current.abort();
+    voiceRef.current = null;
+    setVoiceListening(false);
+    setVoiceStopping(false);
+  };
+
+  const handleFormNoteChange = (nextNote: string) => {
+    setNote(nextNote);
+    if (editingTransaction || type === 'transfer' || categoryManualRef.current) return;
+    const cleaned = cleanTransactionName(nextNote, '');
+    if (cleaned.length < 2) {
+      setAutoMatchedCategory(false);
+      return;
+    }
+    const inferred = inferCategoryId(
+      cleaned,
+      type,
+      latestCategoriesRef.current,
+      latestTransactionsRef.current,
+    );
+    if (inferred) {
+      setCategoryId(inferred);
+      setAutoMatchedCategory(true);
+    }
   };
 
   useEffect(() => {
@@ -228,6 +298,7 @@ export function QuickAddSheet() {
 
   const handleSaveDrafts = async () => {
     if (isBusy) return;
+    abortVoiceCapture();
     setFormError(null);
     const itemsToSave =
       draftItems.length > 0
@@ -317,6 +388,13 @@ export function QuickAddSheet() {
       }
     }
 
+    const normalizedNote =
+      type === 'transfer'
+        ? note.trim()
+        : note.trim()
+          ? cleanTransactionName(note, '')
+          : '';
+
     const saved = await saveAction.run(async () => {
       try {
         await saveTransaction(
@@ -329,7 +407,7 @@ export function QuickAddSheet() {
             categoryId: type === 'transfer' ? null : (categoryId || null),
             date,
             time,
-            note,
+            note: normalizedNote,
           },
           editingTransaction?.id,
         );
@@ -383,6 +461,7 @@ export function QuickAddSheet() {
             disabled={isBusy}
             aria-pressed={entryTab === 'form'}
             onClick={() => {
+              abortVoiceCapture();
               setEntryTab('form');
               setFormError(null);
             }}
@@ -411,6 +490,7 @@ export function QuickAddSheet() {
             type="button"
             disabled={isBusy}
             onClick={() => {
+              abortVoiceCapture();
               closeQuickAdd();
               setReceiptScanOpen(true);
             }}
@@ -431,17 +511,18 @@ export function QuickAddSheet() {
               </label>
               <button
                 type="button"
+                disabled={voiceStopping}
                 aria-pressed={voiceListening}
                 onClick={() => {
                   if (voiceListening) {
+                    if (voiceStopping) return;
+                    setVoiceStopping(true);
                     voiceRef.current?.stop();
-                    voiceRef.current = null;
-                    setVoiceListening(false);
                     return;
                   }
                   startVoiceCapture();
                 }}
-                className={`min-h-[32px] px-2.5 rounded-[10px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[32px] px-2.5 rounded-[10px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-70 ${
                   voiceListening
                     ? 'bg-danger text-white'
                     : 'bg-surface-alt border border-[var(--taksa-border-subtle)] text-ink hover:border-[#8538FD]/50'
@@ -450,7 +531,7 @@ export function QuickAddSheet() {
                 {voiceListening ? (
                   <>
                     <StopCircle size={14} weight="fill" aria-hidden="true" />
-                    Stop
+                    {voiceStopping ? 'Menyimpan' : 'Stop'}
                   </>
                 ) : (
                   <>
@@ -460,6 +541,11 @@ export function QuickAddSheet() {
                 )}
               </button>
             </div>
+            {voiceListening ? (
+              <p className="text-[11px] font-medium text-danger">
+                Mikrofon aktif · ketuk Stop saat selesai bicara
+              </p>
+            ) : null}
             <textarea
               id="quick-chat-input"
               rows={3}
@@ -485,7 +571,11 @@ export function QuickAddSheet() {
                 }
               }}
               onKeyDown={handleChatKeyDown}
-              placeholder="Misal: bensin 30rb gopay, es teh 5rb tunai atau gaji masuk 8,5jt"
+              placeholder={
+                voiceListening
+                  ? 'Merekam... ucapkan nama barang dan nominal, lalu ketuk Stop'
+                  : 'Misal: kopi 25rb gopay, bensin 30rb, gaji 8,5jt'
+              }
               className="w-full rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-[#8538FD]"
             />
             <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -663,7 +753,26 @@ export function QuickAddSheet() {
                 role="tab"
                 disabled={isBusy}
                 aria-selected={active}
-                onClick={() => setType(item.id)}
+                onClick={() => {
+                  setType(item.id);
+                  categoryManualRef.current = false;
+                  setAutoMatchedCategory(false);
+                  if (!editingTransaction && item.id !== 'transfer') {
+                    const cleaned = cleanTransactionName(note, '');
+                    if (cleaned.length >= 2) {
+                      const inferred = inferCategoryId(
+                        cleaned,
+                        item.id,
+                        latestCategoriesRef.current,
+                        latestTransactionsRef.current,
+                      );
+                      if (inferred) {
+                        setCategoryId(inferred);
+                        setAutoMatchedCategory(true);
+                      }
+                    }
+                  }
+                }}
                 className={`min-h-[42px] rounded-full text-xs font-semibold transition-[background-color,color,box-shadow,transform] duration-200 ease-[var(--ease-taksa)] active:scale-[0.98] disabled:opacity-60 ${
                   active ? 'taksa-cta-pill' : 'text-muted hover:text-ink'
                 }`}
@@ -917,6 +1026,25 @@ export function QuickAddSheet() {
               </div>
             </div>
 
+            <div>
+              <label htmlFor="tx-note" className="block text-xs font-medium text-muted mb-1">
+                Nama barang / transaksi
+              </label>
+              <input
+                id="tx-note"
+                type="text"
+                value={note}
+                onChange={(e) => handleFormNoteChange(e.target.value)}
+                placeholder={
+                  type === 'income'
+                    ? 'Misal: Gaji, Jualan sepatu, Bonus'
+                    : 'Misal: Kopi susu, Bensin, Listrik'
+                }
+                maxLength={120}
+                className="w-full min-h-[44px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink"
+              />
+            </div>
+
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-muted">Dompet</span>
               <div className="flex gap-2 overflow-x-auto taksa-no-scrollbar pb-1">
@@ -942,7 +1070,12 @@ export function QuickAddSheet() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted">Kategori</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted">Kategori</span>
+                {autoMatchedCategory ? (
+                  <span className="text-[11px] font-medium text-primary">Dipilah otomatis</span>
+                ) : null}
+              </div>
               <div className="grid grid-cols-4 gap-2">
                 {activeCategories.map((cat) => {
                   const selected = categoryId === cat.id;
@@ -950,7 +1083,11 @@ export function QuickAddSheet() {
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategoryId(cat.id)}
+                      onClick={() => {
+                        categoryManualRef.current = true;
+                        setAutoMatchedCategory(false);
+                        setCategoryId(cat.id);
+                      }}
                       className={`min-h-[66px] p-2 rounded-2xl border flex flex-col items-center justify-center gap-1.5 text-center transition-colors ${
                         selected
                           ? 'bg-[#8538FD]/18 border-[#8538FD] text-ink'
@@ -996,20 +1133,22 @@ export function QuickAddSheet() {
           </div>
         </div>
 
-        <div>
-          <label htmlFor="tx-note" className="block text-xs text-muted mb-1">
-            Catatan singkat (opsional)
-          </label>
-          <input
-            id="tx-note"
-            type="text"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Misal: Kopi pagi atau bayar listrik"
-            maxLength={120}
-            className="w-full min-h-[44px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink"
-          />
-        </div>
+        {type === 'transfer' ? (
+          <div>
+            <label htmlFor="tx-note" className="block text-xs text-muted mb-1">
+              Catatan transfer (opsional)
+            </label>
+            <input
+              id="tx-note"
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Misal: Tabungan bulanan atau top up"
+              maxLength={120}
+              className="w-full min-h-[44px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink"
+            />
+          </div>
+        ) : null}
 
         {formError ? (
           <p role="alert" className="text-xs font-medium text-danger bg-danger/10 rounded-xl px-3.5 py-2.5">

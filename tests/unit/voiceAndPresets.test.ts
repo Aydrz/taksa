@@ -10,6 +10,7 @@ import { parseSmartEntryText } from '../../src/data/smartParser';
 import * as nativeAndroid from '../../src/utils/nativeAndroid';
 import * as nativeDeviceBridge from '../../src/utils/nativeDeviceBridge';
 import {
+  appendSpokenTranscriptChunk,
   normalizeSpokenIndonesianFinanceText,
   startVoiceLedgerSession,
 } from '../../src/utils/voiceLedger';
@@ -137,6 +138,19 @@ describe('voiceLedger Indonesian spoken transcript normalization', () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0].type).toBe('income');
     expect(parsed[0].amount).toBe(8_500_000);
+    expect(parsed[0].note).toBe('Gaji');
+  });
+
+  it('joins consecutive spoken chunks smartly across silence pauses', () => {
+    expect(appendSpokenTranscriptChunk('beli kopi', '25 ribu gopay')).toBe(
+      'beli kopi 25 ribu gopay',
+    );
+    expect(appendSpokenTranscriptChunk('kopi 25 ribu gopay', 'bensin 30 ribu tunai')).toBe(
+      'kopi 25 ribu gopay, bensin 30 ribu tunai',
+    );
+    expect(appendSpokenTranscriptChunk('gaji 8,5 juta', 'bank bni')).toBe(
+      'gaji 8,5 juta bank bni',
+    );
   });
 });
 
@@ -252,6 +266,166 @@ describe('native Android voice priority & widget snapshot formatting', () => {
     });
     expect(cancelErrors).toEqual([]);
     expect(deniedSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('commits accumulated native transcript on manual stop() and stays silent on abort()', async () => {
+    vi.spyOn(nativeAndroid, 'isNativeAndroid').mockReturnValue(true);
+
+    let emitInterim: ((partial: string) => void) | null = null;
+    vi.spyOn(nativeDeviceBridge, 'registerNativeSpeechInterimListener').mockImplementation((cb) => {
+      emitInterim = cb;
+      return () => {
+        emitInterim = null;
+      };
+    });
+
+    let resolveNativeSpeech!: (res: nativeDeviceBridge.NativeSpeechResult) => void;
+    vi.spyOn(nativeDeviceBridge, 'startNativeAndroidSpeech').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveNativeSpeech = resolve;
+        }),
+    );
+
+    const stopSpy = vi
+      .spyOn(nativeDeviceBridge, 'stopNativeAndroidSpeech')
+      .mockImplementation(async () => {
+        resolveNativeSpeech({
+          status: 'ok',
+          transcript: 'uang keluar beli kopi 25 ribu gopay, bensin 30 ribu tunai',
+        });
+      });
+    const cancelSpy = vi
+      .spyOn(nativeDeviceBridge, 'cancelNativeAndroidSpeech')
+      .mockResolvedValue(undefined);
+
+    const interims: string[] = [];
+    const finals: string[] = [];
+    const ended = new Promise<void>((resolve) => {
+      const handle = startVoiceLedgerSession({
+        onInterim: (t) => interims.push(t),
+        onFinal: (normalized) => finals.push(normalized),
+        onError: () => {},
+        onEnd: () => resolve(),
+      });
+
+      emitInterim?.('uang keluar beli kopi 25 ribu');
+      expect(finals).toEqual([]);
+      handle.stop();
+    });
+
+    await ended;
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(cancelSpy).not.toHaveBeenCalled();
+    expect(interims).toEqual(['uang keluar beli kopi 25rb']);
+    expect(finals).toEqual(['uang keluar beli kopi 25rb gopay, bensin 30rb tunai']);
+
+    // Now verify abort() cancels silently without firing onFinal or onError.
+    let resolveAborted!: (res: nativeDeviceBridge.NativeSpeechResult) => void;
+    vi.spyOn(nativeDeviceBridge, 'startNativeAndroidSpeech').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveAborted = resolve;
+        }),
+    );
+    const abortFinals: string[] = [];
+    const abortErrors: string[] = [];
+    const abortHandle = startVoiceLedgerSession({
+      onFinal: (t) => abortFinals.push(t),
+      onError: (m) => abortErrors.push(m),
+    });
+    abortHandle.abort();
+    resolveAborted({ status: 'ok', transcript: 'should be ignored' });
+    await Promise.resolve();
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(abortFinals).toEqual([]);
+    expect(abortErrors).toEqual([]);
+  });
+
+  it('keeps Web Speech API recording continuously across pauses until manual stop()', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(nativeAndroid, 'isNativeAndroid').mockReturnValue(false);
+
+    let lastInstance: MockWebSpeech | null = null;
+    class MockWebSpeech {
+      lang = '';
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      startCount = 0;
+      onresult: ((ev: { resultIndex: number; results: { length: number; [k: number]: { isFinal: boolean; length: number; 0: { transcript: string } } } }) => void) | null = null;
+      onerror: ((ev: { error: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+
+      constructor() {
+        lastInstance = this;
+      }
+
+      start() {
+        this.startCount += 1;
+      }
+
+      stop() {
+        this.onend?.();
+      }
+
+      abort() {}
+    }
+
+    const g = globalThis as unknown as {
+      window?: { SpeechRecognition?: unknown };
+    };
+    const prevWindow = g.window;
+    g.window = { SpeechRecognition: MockWebSpeech };
+
+    try {
+      const interims: string[] = [];
+      const finals: string[] = [];
+      let endedCount = 0;
+
+      const handle = startVoiceLedgerSession({
+        onInterim: (t) => interims.push(t),
+        onFinal: (normalized) => finals.push(normalized),
+        onError: () => {},
+        onEnd: () => {
+          endedCount += 1;
+        },
+      });
+
+      expect(lastInstance).not.toBeNull();
+      expect(lastInstance!.continuous).toBe(true);
+      expect(lastInstance!.startCount).toBe(1);
+
+      // Utterance 1 arrives with isFinal=true, yet session must NOT auto-stop!
+      lastInstance!.onresult?.({
+        resultIndex: 0,
+        results: { length: 1, 0: { isFinal: true, length: 1, 0: { transcript: 'kopi 25 ribu gopay' } } },
+      });
+      expect(finals).toEqual([]);
+      expect(endedCount).toBe(0);
+
+      // Browser fires onend after a silence pause -> must transparently restart!
+      lastInstance!.onend?.();
+      vi.advanceTimersByTime(150);
+      expect(lastInstance!.startCount).toBe(2);
+      expect(finals).toEqual([]);
+
+      // Utterance 2 arrives in second cycle
+      lastInstance!.onresult?.({
+        resultIndex: 0,
+        results: { length: 1, 0: { isFinal: true, length: 1, 0: { transcript: 'bensin 30 ribu tunai' } } },
+      });
+      expect(interims[interims.length - 1]).toBe('kopi 25rb gopay, bensin 30rb tunai');
+      expect(finals).toEqual([]);
+
+      // User finally taps manual Stop -> commits combined transcript!
+      handle.stop();
+      expect(finals).toEqual(['kopi 25rb gopay, bensin 30rb tunai']);
+      expect(endedCount).toBe(1);
+    } finally {
+      g.window = prevWindow;
+      vi.useRealTimers();
+    }
   });
 
   it('builds consistent Android Home Screen Widget snapshots with optional daily safe spend', () => {

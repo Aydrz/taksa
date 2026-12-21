@@ -13,6 +13,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -36,8 +38,9 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Locale;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
  * Native Android device capabilities for Taksa (100% local, zero cloud push):
@@ -67,10 +70,24 @@ public class TaksaDevicePlugin extends Plugin {
     private static final int REQ_ALARM_BILL_H1 = 4102;
     private static final String EVENT_SHORTCUT = "shortcutActionReceived";
     private static final String EVENT_SPEECH_INTERIM = "speechInterim";
+    private static final Pattern AMOUNT_HINT_PATTERN = Pattern.compile(
+        "(?:\\d{3,}|\\d+(?:[.,]\\d+)?\\s*(?:rb|ribu|jt|juta|k)\\b|\\b(?:ribu|seribu|rb|juta|sejuta|jt|ratus|seratus)\\b)",
+        Pattern.CASE_INSENSITIVE
+    );
 
     private static volatile WeakReference<TaksaDevicePlugin> activeInstance = new WeakReference<>(null);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer activeSpeechRecognizer = null;
     private PluginCall activeSpeechCall = null;
+    private boolean manualSpeechActive = false;
+    private boolean manualSpeechStopping = false;
+    private boolean recognizerCurrentlyListening = false;
+    private String activeSpeechLanguage = "id-ID";
+    private final StringBuilder accumulatedSpeech = new StringBuilder();
+    private String latestPartialSpeech = "";
+    private int consecutiveHardSpeechErrors = 0;
+    private Runnable pendingSpeechRestart = null;
+    private Runnable pendingSpeechStopFlush = null;
 
     @Override
     public void load() {
@@ -81,7 +98,7 @@ public class TaksaDevicePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        cleanupDirectSpeechRecognizer();
+        finishSpeechSession(true, null, null);
         TaksaDevicePlugin current = activeInstance.get();
         if (current == this) {
             activeInstance = new WeakReference<>(null);
@@ -387,6 +404,14 @@ public class TaksaDevicePlugin extends Plugin {
     private void launchSpeechRecognition(PluginCall call) {
         String prompt = call.getString("prompt", "Ucapkan catatan transaksi");
         String language = call.getString("language", "id-ID");
+        Context ctx = getContext();
+
+        // Prioritize in-app continuous SpeechRecognizer so the user controls Stop manually
+        // without Google's modal dialog auto-closing on brief speech pauses.
+        if (ctx != null && SpeechRecognizer.isRecognitionAvailable(ctx)) {
+            startDirectSpeechRecognizer(call, language);
+            return;
+        }
 
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -395,26 +420,299 @@ public class TaksaDevicePlugin extends Plugin {
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
 
-        PackageManager pm = getContext().getPackageManager();
+        PackageManager pm = ctx != null ? ctx.getPackageManager() : null;
         AppCompatActivity activity = getActivity();
         if (pm != null && activity != null && intent.resolveActivity(pm) != null) {
             activity.runOnUiThread(() -> {
                 try {
                     startActivityForResult(call, intent, "onSpeechResult");
                 } catch (Exception ignored) {
-                    startDirectSpeechRecognizer(call, language);
+                    JSObject res = new JSObject();
+                    res.put("transcript", "");
+                    res.put("status", "unavailable");
+                    res.put(
+                        "message",
+                        "Layanan pengenal suara Android (Google Speech Services) belum aktif di perangkat ini."
+                    );
+                    call.resolve(res);
                 }
             });
             return;
         }
 
-        startDirectSpeechRecognizer(call, language);
+        JSObject res = new JSObject();
+        res.put("transcript", "");
+        res.put("status", "unavailable");
+        res.put(
+            "message",
+            "Layanan pengenal suara Android (Google Speech Services) belum aktif di perangkat ini."
+        );
+        call.resolve(res);
+    }
+
+    private Intent buildDirectListenIntent(Context ctx, String language) {
+        Intent listenIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+        listenIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L);
+        listenIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000L);
+        return listenIntent;
+    }
+
+    private static String combineSpeechSegments(String existing, String addition) {
+        String left = existing == null ? "" : existing.trim();
+        String right = addition == null ? "" : addition.trim();
+        if (left.isEmpty()) return right;
+        if (right.isEmpty()) return left;
+
+        int lastComma = left.lastIndexOf(',');
+        String tailChunk = lastComma >= 0 ? left.substring(lastComma + 1).trim() : left;
+        boolean bothHaveAmount =
+            AMOUNT_HINT_PATTERN.matcher(tailChunk).find()
+                && AMOUNT_HINT_PATTERN.matcher(right).find();
+        String rightLower = right.toLowerCase(Locale.ROOT);
+        boolean startsWithJoiner =
+            rightLower.startsWith("terus ")
+                || rightLower.startsWith("lalu ")
+                || rightLower.startsWith("kemudian ")
+                || rightLower.startsWith("sama ")
+                || rightLower.startsWith(",");
+        if (bothHaveAmount && !startsWithJoiner) {
+            return left + ", " + right;
+        }
+        return left + " " + right;
+    }
+
+    private void appendAccumulatedSegment(String segment) {
+        String combined = combineSpeechSegments(accumulatedSpeech.toString(), segment);
+        accumulatedSpeech.setLength(0);
+        accumulatedSpeech.append(combined);
+    }
+
+    private void emitInterimTranscript(String transcript) {
+        if (transcript == null || transcript.trim().isEmpty()) return;
+        JSObject payload = new JSObject();
+        payload.put("transcript", transcript.trim());
+        notifyListeners(EVENT_SPEECH_INTERIM, payload, false);
+    }
+
+    private void cancelPendingSpeechRunnables() {
+        if (pendingSpeechRestart != null) {
+            mainHandler.removeCallbacks(pendingSpeechRestart);
+            pendingSpeechRestart = null;
+        }
+        if (pendingSpeechStopFlush != null) {
+            mainHandler.removeCallbacks(pendingSpeechStopFlush);
+            pendingSpeechStopFlush = null;
+        }
+    }
+
+    private void destroyRecognizerOnly() {
+        recognizerCurrentlyListening = false;
+        SpeechRecognizer sr = activeSpeechRecognizer;
+        activeSpeechRecognizer = null;
+        if (sr != null) {
+            try {
+                sr.cancel();
+                sr.destroy();
+            } catch (Exception ignored) {
+                // Ignore teardown exceptions.
+            }
+        }
+    }
+
+    private void finishSpeechSession(boolean cancelled, String forcedErrorStatus, String forcedErrorMessage) {
+        cancelPendingSpeechRunnables();
+        String finalTranscript = combineSpeechSegments(accumulatedSpeech.toString(), latestPartialSpeech);
+        PluginCall pendingCall = activeSpeechCall;
+        activeSpeechCall = null;
+        manualSpeechActive = false;
+        manualSpeechStopping = false;
+        accumulatedSpeech.setLength(0);
+        latestPartialSpeech = "";
+        consecutiveHardSpeechErrors = 0;
+        destroyRecognizerOnly();
+
+        if (pendingCall == null) return;
+
+        JSObject res = new JSObject();
+        if (cancelled) {
+            res.put("transcript", "");
+            res.put("status", "cancelled");
+            pendingCall.resolve(res);
+            return;
+        }
+        if (forcedErrorStatus != null && finalTranscript.isEmpty()) {
+            res.put("transcript", "");
+            res.put("status", forcedErrorStatus);
+            if (forcedErrorMessage != null && !forcedErrorMessage.isEmpty()) {
+                res.put("message", forcedErrorMessage);
+            }
+            pendingCall.resolve(res);
+            return;
+        }
+
+        res.put("transcript", finalTranscript);
+        res.put("status", finalTranscript.isEmpty() ? "no-speech" : "ok");
+        if (finalTranscript.isEmpty()) {
+            res.put("message", "Suara belum terdengar. Coba ucapkan lebih dekat ke mikrofon.");
+        }
+        pendingCall.resolve(res);
+    }
+
+    private SpeechRecognizer createConfiguredSpeechRecognizer(Context ctx) {
+        SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                consecutiveHardSpeechErrors = 0;
+            }
+
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onEvent(int eventType, Bundle params) {}
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if ((!manualSpeechActive && !manualSpeechStopping) || partialResults == null) return;
+                ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (list != null && !list.isEmpty() && list.get(0) != null) {
+                    String partial = list.get(0).trim();
+                    if (!partial.isEmpty()) {
+                        consecutiveHardSpeechErrors = 0;
+                        latestPartialSpeech = partial;
+                        emitInterimTranscript(
+                            combineSpeechSegments(accumulatedSpeech.toString(), latestPartialSpeech)
+                        );
+                    }
+                }
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                recognizerCurrentlyListening = false;
+                if (!manualSpeechActive && !manualSpeechStopping) return;
+
+                String segment = "";
+                if (results != null) {
+                    ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (list != null && !list.isEmpty() && list.get(0) != null) {
+                        segment = list.get(0).trim();
+                    }
+                }
+
+                consecutiveHardSpeechErrors = 0;
+                if (!segment.isEmpty()) {
+                    appendAccumulatedSegment(segment);
+                    latestPartialSpeech = "";
+                    emitInterimTranscript(accumulatedSpeech.toString());
+                } else if (!latestPartialSpeech.isEmpty()) {
+                    appendAccumulatedSegment(latestPartialSpeech);
+                    latestPartialSpeech = "";
+                    emitInterimTranscript(accumulatedSpeech.toString());
+                }
+
+                if (manualSpeechStopping) {
+                    finishSpeechSession(false, null, null);
+                } else if (manualSpeechActive) {
+                    scheduleRestartListening(120L, false);
+                }
+            }
+
+            @Override
+            public void onError(int error) {
+                recognizerCurrentlyListening = false;
+                if (manualSpeechStopping) {
+                    finishSpeechSession(false, null, null);
+                    return;
+                }
+                if (!manualSpeechActive) return;
+
+                if (!latestPartialSpeech.isEmpty()) {
+                    appendAccumulatedSegment(latestPartialSpeech);
+                    latestPartialSpeech = "";
+                    emitInterimTranscript(accumulatedSpeech.toString());
+                }
+
+                // Keep listening continuously across pauses until the user taps Stop manually.
+                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    consecutiveHardSpeechErrors = 0;
+                    scheduleRestartListening(180L, false);
+                    return;
+                }
+                if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) {
+                    consecutiveHardSpeechErrors += 1;
+                    if (consecutiveHardSpeechErrors <= 4) {
+                        scheduleRestartListening(320L, true);
+                        return;
+                    }
+                }
+
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    finishSpeechSession(false, "permission-denied", "Izin mikrofon belum aktif untuk Taksa.");
+                } else if (error == SpeechRecognizer.ERROR_AUDIO) {
+                    finishSpeechSession(false, "error", "Mikrofon sedang dipakai aplikasi lain atau gagal diakses.");
+                } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
+                    finishSpeechSession(
+                        false,
+                        "error",
+                        "Pengenal suara butuh koneksi atau paket bahasa Indonesia offline di HP."
+                    );
+                } else {
+                    finishSpeechSession(false, "error", "Gagal merekam suara di perangkat ini. Coba lagi sebentar.");
+                }
+            }
+        });
+        return recognizer;
+    }
+
+    private void scheduleRestartListening(long delayMs, boolean recreateRecognizer) {
+        cancelPendingSpeechRunnables();
+        if (!manualSpeechActive || manualSpeechStopping || activeSpeechCall == null) return;
+
+        pendingSpeechRestart = () -> {
+            pendingSpeechRestart = null;
+            if (!manualSpeechActive || manualSpeechStopping || activeSpeechCall == null) return;
+            Context ctx = getContext();
+            if (ctx == null) {
+                finishSpeechSession(false, "error", "Layar aplikasi tidak aktif.");
+                return;
+            }
+            if (recreateRecognizer || activeSpeechRecognizer == null) {
+                destroyRecognizerOnly();
+                activeSpeechRecognizer = createConfiguredSpeechRecognizer(ctx);
+            }
+            if (activeSpeechRecognizer == null) {
+                finishSpeechSession(false, "unavailable", "Layanan pengenal suara Android tidak tersedia.");
+                return;
+            }
+            try {
+                recognizerCurrentlyListening = true;
+                activeSpeechRecognizer.startListening(buildDirectListenIntent(ctx, activeSpeechLanguage));
+            } catch (Exception ex) {
+                recognizerCurrentlyListening = false;
+                consecutiveHardSpeechErrors += 1;
+                if (consecutiveHardSpeechErrors <= 3) {
+                    scheduleRestartListening(350L, true);
+                } else {
+                    finishSpeechSession(false, "error", "Gagal memulai mikrofon Android: " + ex.getMessage());
+                }
+            }
+        };
+        mainHandler.postDelayed(pendingSpeechRestart, delayMs);
     }
 
     private void startDirectSpeechRecognizer(PluginCall call, String language) {
         AppCompatActivity activity = getActivity();
         Context ctx = getContext();
-        if (activity == null || !SpeechRecognizer.isRecognitionAvailable(ctx)) {
+        if (activity == null || ctx == null || !SpeechRecognizer.isRecognitionAvailable(ctx)) {
             JSObject res = new JSObject();
             res.put("transcript", "");
             res.put("status", "unavailable");
@@ -427,132 +725,72 @@ public class TaksaDevicePlugin extends Plugin {
         }
 
         activity.runOnUiThread(() -> {
-            cleanupDirectSpeechRecognizer();
-            AtomicBoolean settled = new AtomicBoolean(false);
+            finishSpeechSession(true, null, null);
             activeSpeechCall = call;
-            SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
-            activeSpeechRecognizer = recognizer;
+            manualSpeechActive = true;
+            manualSpeechStopping = false;
+            activeSpeechLanguage = language != null && !language.trim().isEmpty() ? language : "id-ID";
+            accumulatedSpeech.setLength(0);
+            latestPartialSpeech = "";
+            consecutiveHardSpeechErrors = 0;
 
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {}
-                @Override public void onBeginningOfSpeech() {}
-                @Override public void onRmsChanged(float rmsdB) {}
-                @Override public void onBufferReceived(byte[] buffer) {}
-                @Override public void onEndOfSpeech() {}
-                @Override public void onEvent(int eventType, Bundle params) {}
-
-                @Override
-                public void onPartialResults(Bundle partialResults) {
-                    if (settled.get() || partialResults == null) return;
-                    ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty() && list.get(0) != null) {
-                        JSObject payload = new JSObject();
-                        payload.put("transcript", list.get(0).trim());
-                        notifyListeners(EVENT_SPEECH_INTERIM, payload, false);
-                    }
-                }
-
-                @Override
-                public void onResults(Bundle results) {
-                    if (!settled.compareAndSet(false, true)) return;
-                    String transcript = "";
-                    if (results != null) {
-                        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        if (list != null && !list.isEmpty() && list.get(0) != null) {
-                            transcript = list.get(0).trim();
-                        }
-                    }
-                    cleanupDirectSpeechRecognizer();
-                    JSObject res = new JSObject();
-                    res.put("transcript", transcript);
-                    res.put("status", transcript.isEmpty() ? "no-speech" : "ok");
-                    if (transcript.isEmpty()) {
-                        res.put("message", "Suara belum terdengar. Coba ucapkan lebih dekat ke mikrofon.");
-                    }
-                    call.resolve(res);
-                }
-
-                @Override
-                public void onError(int error) {
-                    if (!settled.compareAndSet(false, true)) return;
-                    cleanupDirectSpeechRecognizer();
-                    JSObject res = new JSObject();
-                    res.put("transcript", "");
-                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                        res.put("status", "permission-denied");
-                        res.put("message", "Izin mikrofon belum aktif untuk Taksa.");
-                    } else if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                        res.put("status", "no-speech");
-                        res.put("message", "Suara belum tertangkap. Coba ucapkan lebih jelas ke mikrofon.");
-                    } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
-                        res.put("status", "error");
-                        res.put("message", "Pengenal suara butuh koneksi atau paket bahasa Indonesia offline di HP.");
-                    } else if (error == SpeechRecognizer.ERROR_CLIENT) {
-                        res.put("status", "cancelled");
-                    } else {
-                        res.put("status", "error");
-                        res.put("message", "Gagal merekam suara di perangkat ini. Coba lagi sebentar.");
-                    }
-                    call.resolve(res);
-                }
-            });
-
-            Intent listenIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
-            listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
-            listenIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            listenIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            listenIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
-
+            activeSpeechRecognizer = createConfiguredSpeechRecognizer(ctx);
             try {
-                recognizer.startListening(listenIntent);
+                recognizerCurrentlyListening = true;
+                activeSpeechRecognizer.startListening(buildDirectListenIntent(ctx, activeSpeechLanguage));
             } catch (Exception ex) {
-                if (settled.compareAndSet(false, true)) {
-                    cleanupDirectSpeechRecognizer();
-                    JSObject res = new JSObject();
-                    res.put("transcript", "");
-                    res.put("status", "error");
-                    res.put("message", "Gagal memulai mikrofon Android: " + ex.getMessage());
-                    call.resolve(res);
-                }
+                recognizerCurrentlyListening = false;
+                finishSpeechSession(false, "error", "Gagal memulai mikrofon Android: " + ex.getMessage());
             }
         });
-    }
-
-    private void cleanupDirectSpeechRecognizer() {
-        SpeechRecognizer sr = activeSpeechRecognizer;
-        activeSpeechRecognizer = null;
-        activeSpeechCall = null;
-        if (sr != null) {
-            try {
-                sr.cancel();
-                sr.destroy();
-            } catch (Exception ignored) {
-                // Ignore teardown exceptions.
-            }
-        }
     }
 
     @PluginMethod
     public void stopSpeechInput(PluginCall call) {
         AppCompatActivity activity = getActivity();
-        PluginCall pendingCall = activeSpeechCall;
         if (activity != null) {
             activity.runOnUiThread(() -> {
-                cleanupDirectSpeechRecognizer();
-                if (pendingCall != null) {
-                    JSObject cancelled = new JSObject();
-                    cancelled.put("transcript", "");
-                    cancelled.put("status", "cancelled");
-                    pendingCall.resolve(cancelled);
+                if (activeSpeechCall == null) return;
+                cancelPendingSpeechRunnables();
+                manualSpeechActive = false;
+                manualSpeechStopping = true;
+                SpeechRecognizer sr = activeSpeechRecognizer;
+                if (sr != null && recognizerCurrentlyListening) {
+                    try {
+                        sr.stopListening();
+                    } catch (Exception ignored) {
+                        finishSpeechSession(false, null, null);
+                        return;
+                    }
+                    pendingSpeechStopFlush = () -> {
+                        pendingSpeechStopFlush = null;
+                        if (activeSpeechCall != null) {
+                            finishSpeechSession(false, null, null);
+                        }
+                    };
+                    mainHandler.postDelayed(pendingSpeechStopFlush, 450L);
+                } else {
+                    finishSpeechSession(false, null, null);
                 }
             });
         } else {
-            cleanupDirectSpeechRecognizer();
+            finishSpeechSession(false, null, null);
         }
         JSObject res = new JSObject();
         res.put("stopped", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void cancelSpeechInput(PluginCall call) {
+        AppCompatActivity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> finishSpeechSession(true, null, null));
+        } else {
+            finishSpeechSession(true, null, null);
+        }
+        JSObject res = new JSObject();
+        res.put("cancelled", true);
         call.resolve(res);
     }
 

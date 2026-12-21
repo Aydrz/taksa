@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { TaksaDB } from '../../src/data/db';
 import {
   appendPendingCaptures,
+  cleanTransactionName,
   evaluateQuickMath,
   parseBankNotificationText,
   parseIndonesianAmountToken,
@@ -188,13 +189,93 @@ describe('smartParser arithmetic & Indonesian amount tokens', () => {
 });
 
 describe('smartParser natural Indonesian chat transactions', () => {
-  it('parses gaji masuk 8,5jt bni into a single Rp8.500.000 income (no decimal-comma split bug)', () => {
+  it('parses gaji masuk 8,5jt bni into a single Rp8.500.000 income with clean item-only note', () => {
     const parsed = parseSmartEntryText('gaji masuk 8,5jt bni', CTX);
     expect(parsed).toHaveLength(1);
     expect(parsed[0].type).toBe('income');
     expect(parsed[0].amount).toBe(8_500_000);
     expect(parsed[0].walletId).toBe('w-bni');
     expect(parsed[0].categoryId).toBe('c-salary');
+    expect(parsed[0].note).toBe('Gaji');
+  });
+
+  it('strips direction and action wrappers so note keeps only the clean item or transaction name', () => {
+    const exp1 = parseSmartEntryText('uang keluar beli bensin pertamax 30rb gopay', CTX);
+    expect(exp1).toHaveLength(1);
+    expect(exp1[0].type).toBe('expense');
+    expect(exp1[0].amount).toBe(30_000);
+    expect(exp1[0].walletId).toBe('w-gopay');
+    expect(exp1[0].categoryId).toBe('c-transport');
+    expect(exp1[0].note).toBe('Bensin pertamax');
+
+    const exp2 = parseSmartEntryText('pengeluaran 50rb pakai gopay untuk beli galon', CTX);
+    expect(exp2).toHaveLength(1);
+    expect(exp2[0].type).toBe('expense');
+    expect(exp2[0].walletId).toBe('w-gopay');
+    expect(exp2[0].categoryId).toBe('c-shop');
+    expect(exp2[0].note).toBe('Galon');
+
+    const expGift = parseSmartEntryText('uang keluar beli hadiah ibu 200rb bca', CTX);
+    expect(expGift).toHaveLength(1);
+    expect(expGift[0].type).toBe('expense');
+    expect(expGift[0].note).toBe('Hadiah ibu');
+
+    const inc1 = parseSmartEntryText('uang masuk gaji bulanan 8,5jt ke rekening bni', CTX);
+    expect(inc1).toHaveLength(1);
+    expect(inc1[0].type).toBe('income');
+    expect(inc1[0].walletId).toBe('w-bni');
+    expect(inc1[0].categoryId).toBe('c-salary');
+    expect(inc1[0].note).toBe('Gaji bulanan');
+
+    const inc2 = parseSmartEntryText('pemasukan dari jualan sepatu 250rb', CTX);
+    expect(inc2).toHaveLength(1);
+    expect(inc2[0].type).toBe('income');
+    expect(inc2[0].note).toBe('Jualan sepatu');
+
+    const incSaku = parseSmartEntryText('terima uang saku 100rb tunai', CTX);
+    expect(incSaku).toHaveLength(1);
+    expect(incSaku[0].type).toBe('income');
+    expect(incSaku[0].note).toBe('Uang saku');
+
+    const incBayaran = parseSmartEntryText('bayaran proyek 1jt bca', CTX);
+    expect(incBayaran).toHaveLength(1);
+    expect(incBayaran[0].type).toBe('income');
+    expect(incBayaran[0].note).toBe('Bayaran proyek');
+
+    const pureIncome = parseSmartEntryText('gaji 8,5jt bni', CTX);
+    expect(pureIncome).toHaveLength(1);
+    expect(pureIncome[0].type).toBe('income');
+    expect(pureIncome[0].note).toBe('Gaji');
+
+    expect(cleanTransactionName('uang keluar bayar listrik PLN', '')).toBe('Listrik PLN');
+  });
+
+  it('does not confuse "dana keluar" or "kas keluar" phrases with DANA or Cash wallets', () => {
+    const walletsWithDana: Wallet[] = [
+      ...WALLETS,
+      {
+        id: 'w-dana',
+        bookId: 'b1',
+        name: 'DANA',
+        type: 'ewallet',
+        provider: 'dana',
+        initialBalance: 100_000,
+        currentBalance: 100_000,
+        color: '#118EEA',
+        icon: 'Smartphone',
+        isArchived: false,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+    const parsed = parseSmartEntryText('dana keluar beli kopi 25rb gopay', {
+      ...CTX,
+      wallets: walletsWithDana,
+    });
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].type).toBe('expense');
+    expect(parsed[0].walletId).toBe('w-gopay');
+    expect(parsed[0].note).toBe('Kopi');
   });
 
   it('parses multi-item Indonesian sentences with distinct wallets and categories', () => {

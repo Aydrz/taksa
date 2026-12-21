@@ -103,6 +103,7 @@ interface TaksaDevicePluginContract {
     message?: string;
   }>;
   stopSpeechInput(): Promise<{ stopped: boolean }>;
+  cancelSpeechInput(): Promise<{ cancelled: boolean }>;
   openAppSettings(): Promise<{ opened: boolean }>;
   updateWidgetData(options: WidgetSnapshotPayload): Promise<{ updated: boolean }>;
   getWidgetPinSupport(): Promise<{ supported: boolean }>;
@@ -295,6 +296,15 @@ export async function stopNativeAndroidSpeech(): Promise<void> {
     await TaksaDevice.stopSpeechInput();
   } catch {
     // Ignore stop errors when no recognizer is active.
+  }
+}
+
+export async function cancelNativeAndroidSpeech(): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await TaksaDevice.cancelSpeechInput();
+  } catch {
+    // Ignore cancel errors when no recognizer is active.
   }
 }
 

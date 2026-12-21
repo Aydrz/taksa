@@ -1,5 +1,6 @@
 import { isNativeAndroid } from './nativeAndroid';
 import {
+  cancelNativeAndroidSpeech,
   openNativeAppSettings,
   registerNativeSpeechInterimListener,
   startNativeAndroidSpeech,
@@ -182,7 +183,8 @@ export function normalizeSpokenIndonesianFinanceText(raw: string): string {
     .replace(/\b(\d+)\s+koma\s+(\d+)\s*(ribu|rb)\b/gi, '$1,$2rb')
     .replace(/\b(\d+(?:[.,]\d+)?)\s+ribu\b/gi, '$1rb')
     .replace(/\b(\d+(?:[.,]\d+)?)\s+juta\b/gi, '$1jt')
-    .replace(/\s+\b(?:terus|lalu|kemudian|sama)\b\s+/gi, ', ')
+    .replace(/,?\s+\b(?:terus|lalu|kemudian|sama)\b\s+/gi, ', ')
+    .replace(/,\s*,+/g, ', ')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
@@ -245,8 +247,36 @@ export function normalizeSpokenIndonesianFinanceText(raw: string): string {
     .trim();
 }
 
+const AMOUNT_HINT_RE =
+  /(?:\d{3,}|\d+(?:[.,]\d+)?\s*(?:rb|ribu|jt|juta|k)\b|\b(?:ribu|seribu|rb|juta|sejuta|jt|ratus|seratus)\b)/i;
+
+/**
+ * Joins two consecutive spoken recognition chunks across a silence pause:
+ * uses a comma separator when both chunks carry an amount (two distinct transactions),
+ * and a space when the user merely paused mid-sentence.
+ */
+export function appendSpokenTranscriptChunk(existing: string, addition: string): string {
+  const left = existing.trim();
+  const right = addition.trim();
+  if (!left) return right;
+  if (!right) return left;
+
+  const lastComma = left.lastIndexOf(',');
+  const tailChunk = lastComma >= 0 ? left.slice(lastComma + 1).trim() : left;
+  const bothHaveAmount = AMOUNT_HINT_RE.test(tailChunk) && AMOUNT_HINT_RE.test(right);
+  const startsWithJoiner = /^(?:terus|lalu|kemudian|sama)\b|^,/i.test(right);
+
+  if (bothHaveAmount && !startsWithJoiner) {
+    return `${left}, ${right}`;
+  }
+  return `${left} ${right}`;
+}
+
 export interface VoiceSessionHandle {
+  /** Stops manual recording and commits the accumulated transcript to onFinal. */
   stop: () => void;
+  /** Silently aborts recording without committing (used when closing sheet or unmounting). */
+  abort: () => void;
 }
 
 export interface VoiceSessionCallbacks {
@@ -259,22 +289,27 @@ export interface VoiceSessionCallbacks {
 export function startVoiceLedgerSession(
   callbacks: VoiceSessionCallbacks,
 ): VoiceSessionHandle {
-  // Always prioritize native Android runtime RECORD_AUDIO permission dialog + Android speech services
+  // Always prioritize native Android runtime RECORD_AUDIO permission dialog + continuous SpeechRecognizer
   // before Web Speech API, because Android WebView exposes broken/permissionless webkitSpeechRecognition.
   if (isNativeAndroid()) {
-    let cancelled = false;
+    let aborted = false;
+    let stopRequested = false;
+    let latestInterimRaw = '';
+
     const unsubInterim = registerNativeSpeechInterimListener((partial) => {
-      if (cancelled) return;
+      if (aborted) return;
+      latestInterimRaw = partial;
       callbacks.onInterim?.(normalizeSpokenIndonesianFinanceText(partial));
     });
 
     void startNativeAndroidSpeech()
       .then((res) => {
-        if (cancelled) return;
-        if (res.status === 'ok' && res.transcript) {
+        if (aborted) return;
+        const rawTranscript = res.transcript.trim() || (stopRequested ? latestInterimRaw.trim() : '');
+        if ((res.status === 'ok' || (stopRequested && res.status === 'no-speech')) && rawTranscript) {
           callbacks.onFinal(
-            normalizeSpokenIndonesianFinanceText(res.transcript),
-            res.transcript,
+            normalizeSpokenIndonesianFinanceText(rawTranscript),
+            rawTranscript,
           );
           return;
         }
@@ -297,14 +332,21 @@ export function startVoiceLedgerSession(
       })
       .finally(() => {
         unsubInterim();
-        if (!cancelled) callbacks.onEnd?.();
+        if (!aborted) callbacks.onEnd?.();
       });
 
     return {
       stop: () => {
-        cancelled = true;
-        unsubInterim();
+        if (aborted || stopRequested) return;
+        stopRequested = true;
         void stopNativeAndroidSpeech();
+      },
+      abort: () => {
+        if (aborted) return;
+        aborted = true;
+        stopRequested = true;
+        unsubInterim();
+        void cancelNativeAndroidSpeech();
       },
     };
   }
@@ -315,66 +357,134 @@ export function startVoiceLedgerSession(
     try {
       const recognition = new Ctor();
       recognition.lang = 'id-ID';
-      recognition.continuous = false;
+      recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
+      let manualStop = false;
+      let aborted = false;
       let settled = false;
-      let latestTranscript = '';
+      let committedTranscript = '';
+      let cycleTranscript = '';
+      let restartTimer: ReturnType<typeof setTimeout> | null = null;
 
-      recognition.onresult = (ev) => {
-        let combined = '';
-        let hasFinal = false;
-        for (let i = 0; i < ev.results.length; i += 1) {
-          const res = ev.results[i];
-          if (res?.[0]?.transcript) {
-            combined += `${res[0].transcript} `;
-          }
-          if (res?.isFinal) hasFinal = true;
-        }
-        const cleaned = combined.trim();
-        if (!cleaned) return;
-        latestTranscript = cleaned;
-        const normalized = normalizeSpokenIndonesianFinanceText(cleaned);
-        callbacks.onInterim?.(normalized);
-        if (hasFinal && !settled) {
-          settled = true;
-          callbacks.onFinal(normalized, cleaned);
+      const clearRestartTimer = () => {
+        if (restartTimer !== null) {
+          clearTimeout(restartTimer);
+          restartTimer = null;
         }
       };
 
-      recognition.onerror = (ev) => {
-        if (settled) return;
+      const finalizeSession = () => {
+        if (settled || aborted) return;
         settled = true;
+        clearRestartTimer();
+        const combined = appendSpokenTranscriptChunk(committedTranscript, cycleTranscript);
+        committedTranscript = combined;
+        cycleTranscript = '';
+
+        if (combined) {
+          callbacks.onFinal(normalizeSpokenIndonesianFinanceText(combined), combined);
+        } else {
+          callbacks.onError('Suara belum terdengar. Coba ucapkan lebih dekat ke mikrofon.');
+        }
+        callbacks.onEnd?.();
+      };
+
+      recognition.onresult = (ev) => {
+        if (aborted || settled) return;
+        let combinedCycle = '';
+        for (let i = 0; i < ev.results.length; i += 1) {
+          const res = ev.results[i];
+          if (res?.[0]?.transcript) {
+            combinedCycle += `${res[0].transcript} `;
+          }
+        }
+        const cleaned = combinedCycle.trim();
+        if (!cleaned) return;
+        cycleTranscript = cleaned;
+        const preview = appendSpokenTranscriptChunk(committedTranscript, cycleTranscript);
+        callbacks.onInterim?.(normalizeSpokenIndonesianFinanceText(preview));
+      };
+
+      recognition.onerror = (ev) => {
+        if (aborted || settled) return;
+        if ((ev.error === 'no-speech' || ev.error === 'aborted') && !manualStop) {
+          return;
+        }
+        if (manualStop && (ev.error === 'no-speech' || ev.error === 'aborted')) {
+          finalizeSession();
+          return;
+        }
+
+        const captured = appendSpokenTranscriptChunk(committedTranscript, cycleTranscript);
+        if (captured && (ev.error === 'network' || ev.error === 'audio-capture')) {
+          finalizeSession();
+          return;
+        }
+
+        settled = true;
+        clearRestartTimer();
         if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
           callbacks.onError('Izin mikrofon belum aktif. Izinkan mikrofon di browser untuk catat suara.');
-        } else if (ev.error === 'no-speech') {
-          callbacks.onError('Suara belum terdengar. Coba ucapkan lebih dekat ke mikrofon.');
         } else if (ev.error === 'network') {
           callbacks.onError('Layanan pengenal suara browser butuh koneksi atau paket bahasa HP.');
         } else if (ev.error !== 'aborted') {
           callbacks.onError('Gagal menangkap suara. Coba lagi sebentar.');
         }
+        callbacks.onEnd?.();
       };
 
       recognition.onend = () => {
-        if (!settled && latestTranscript) {
-          settled = true;
-          callbacks.onFinal(
-            normalizeSpokenIndonesianFinanceText(latestTranscript),
-            latestTranscript,
-          );
+        if (aborted || settled) return;
+        if (cycleTranscript) {
+          committedTranscript = appendSpokenTranscriptChunk(committedTranscript, cycleTranscript);
+          cycleTranscript = '';
         }
-        callbacks.onEnd?.();
+
+        if (!manualStop) {
+          clearRestartTimer();
+          restartTimer = setTimeout(() => {
+            restartTimer = null;
+            if (aborted || settled || manualStop) return;
+            try {
+              recognition.start();
+            } catch {
+              finalizeSession();
+            }
+          }, 120);
+          return;
+        }
+
+        finalizeSession();
       };
 
       recognition.start();
       return {
         stop: () => {
+          if (aborted || manualStop || settled) return;
+          manualStop = true;
+          if (restartTimer !== null) {
+            // Browser was resting between auto-restart cycles: commit immediately.
+            finalizeSession();
+            return;
+          }
           try {
             recognition.stop();
           } catch {
-            // Ignore stop after end.
+            finalizeSession();
+          }
+        },
+        abort: () => {
+          if (aborted) return;
+          aborted = true;
+          manualStop = true;
+          settled = true;
+          clearRestartTimer();
+          try {
+            recognition.abort();
+          } catch {
+            // Ignore abort after end.
           }
         },
       };
@@ -385,5 +495,5 @@ export function startVoiceLedgerSession(
 
   callbacks.onError('Browser ini belum mendukung input suara. Gunakan Chrome atau aplikasi Android Taksa.');
   callbacks.onEnd?.();
-  return { stop: () => {} };
+  return { stop: () => {}, abort: () => {} };
 }

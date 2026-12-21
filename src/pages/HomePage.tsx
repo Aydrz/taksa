@@ -75,6 +75,7 @@ export function HomePage() {
 
   const [quickChatText, setQuickChatText] = useState('');
   const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceStopping, setVoiceStopping] = useState(false);
   const [ringReady, setRingReady] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
   const voiceSessionRef = useRef<VoiceSessionHandle | null>(null);
@@ -87,18 +88,20 @@ export function HomePage() {
     const id = window.requestAnimationFrame(() => setRingReady(true));
     return () => {
       window.cancelAnimationFrame(id);
-      voiceSessionRef.current?.stop();
+      voiceSessionRef.current?.abort();
+      voiceSessionRef.current = null;
     };
   }, []);
 
   const handleToggleVoice = () => {
     if (voiceListening) {
+      if (voiceStopping) return;
+      setVoiceStopping(true);
       voiceSessionRef.current?.stop();
-      voiceSessionRef.current = null;
-      setVoiceListening(false);
       return;
     }
     setVoiceListening(true);
+    setVoiceStopping(false);
     voiceSessionRef.current = startVoiceLedgerSession({
       onInterim: (text) => {
         setQuickChatText(text);
@@ -106,15 +109,18 @@ export function HomePage() {
       onFinal: (normalized) => {
         setQuickChatText(normalized);
         setVoiceListening(false);
+        setVoiceStopping(false);
         voiceSessionRef.current = null;
       },
       onError: (msg) => {
         setVoiceListening(false);
+        setVoiceStopping(false);
         voiceSessionRef.current = null;
         notify(msg);
       },
       onEnd: () => {
         setVoiceListening(false);
+        setVoiceStopping(false);
         voiceSessionRef.current = null;
       },
     });
@@ -205,6 +211,12 @@ export function HomePage() {
   const handleQuickChatSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (quickChatAction.busy) return;
+    if (voiceListening) {
+      voiceSessionRef.current?.abort();
+      voiceSessionRef.current = null;
+      setVoiceListening(false);
+      setVoiceStopping(false);
+    }
     const trimmed = quickChatText.trim();
     if (!trimmed) {
       openQuickAdd('expense', null, 'chat');
@@ -398,7 +410,7 @@ export function HomePage() {
               }}
               placeholder={
                 voiceListening
-                  ? 'Mendengarkan... ucapkan transaksi'
+                  ? 'Merekam... ketuk Stop saat selesai'
                   : 'kopi 25rb gopay, bensin 30rb'
               }
               className="w-full min-w-0 bg-transparent text-[13.5px] text-ink placeholder:text-muted focus:outline-none"
@@ -406,16 +418,20 @@ export function HomePage() {
             <button
               type="button"
               onClick={handleToggleVoice}
+              disabled={voiceStopping}
               aria-pressed={voiceListening}
               aria-label={voiceListening ? 'Hentikan rekam suara' : 'Catat transaksi pakai suara'}
-              className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 active:scale-95 transition-colors ${
+              className={`h-9 rounded-[11px] flex items-center justify-center shrink-0 active:scale-95 transition-colors disabled:opacity-70 ${
                 voiceListening
-                  ? 'bg-danger text-white'
-                  : 'text-muted hover:text-ink hover:bg-surface-alt'
+                  ? 'px-2.5 gap-1 bg-danger text-white text-[11.5px] font-semibold'
+                  : 'w-9 text-muted hover:text-ink hover:bg-surface-alt'
               }`}
             >
               {voiceListening ? (
-                <StopCircle size={18} weight="fill" aria-hidden="true" />
+                <>
+                  <StopCircle size={15} weight="fill" aria-hidden="true" />
+                  <span>{voiceStopping ? 'Menyimpan' : 'Stop'}</span>
+                </>
               ) : (
                 <Microphone size={17} weight="duotone" aria-hidden="true" />
               )}
@@ -452,6 +468,12 @@ export function HomePage() {
             ) : null}
           </button>
         </form>
+
+        {voiceListening ? (
+          <p className="text-[11px] font-medium text-danger px-1">
+            Mikrofon aktif · ketuk Stop saat selesai bicara
+          </p>
+        ) : null}
 
         {/* 1-Tap Quick Transaction Presets Strip */}
         <div

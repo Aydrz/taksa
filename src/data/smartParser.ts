@@ -56,13 +56,37 @@ const INCOME_KEYWORDS = [
   'cashback',
   'refund',
   'penjualan',
+  'jualan',
+  'hasil jual',
   'omzet',
+  'omset',
   'bayaran',
   'fee proyek',
+  'fee desain',
+  'fee jasa',
   'honor',
+  'tunjangan',
+  'insentif',
+  'royalti',
+  'profit',
+  'laba',
+  'untung',
+  'beasiswa',
   'uang saku',
+  'uang masuk',
+  'pemasukan',
+  'pemasukkan',
+  'pendapatan',
+  'kas masuk',
   'transfer masuk',
   'dana masuk',
+  'setoran',
+  'pencairan',
+  'bunga bank',
+  'bagi hasil',
+  'dp proyek',
+  'dp klien',
+  'pelunasan',
   'kredit',
   'credit',
   'cr ',
@@ -71,10 +95,19 @@ const INCOME_KEYWORDS = [
 ];
 
 const EXPENSE_OVERRIDE_KEYWORDS = [
+  'uang keluar',
+  'pengeluaran',
+  'dana keluar',
+  'kas keluar',
   'pembayaran',
   'bayar',
+  'membayar',
   'beli',
+  'membeli',
+  'pembelian',
   'transaksi keluar',
+  'transfer keluar',
+  'kartu kredit',
   'debit',
   'db ',
   'qris',
@@ -83,6 +116,12 @@ const EXPENSE_OVERRIDE_KEYWORDS = [
   'tagihan',
   'cicilan',
 ];
+
+const EXPLICIT_EXPENSE_DIRECTION_RE =
+  /\b(?:uang\s+keluar|dana\s+keluar|kas\s+keluar|transfer\s+keluar|transaksi\s+keluar|pengeluaran)\b/i;
+
+const EXPLICIT_INCOME_DIRECTION_RE =
+  /\b(?:uang\s+masuk|dana\s+masuk|kas\s+masuk|transfer\s+masuk|transaksi\s+masuk|pemasukk?an|pendapatan|diterima)\b/i;
 
 const TRANSFER_KEYWORDS = [
   'transfer ke',
@@ -146,6 +185,19 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
       'kfc',
       'mcd',
       'hokben',
+      'gorengan',
+      'geprek',
+      'padang',
+      'martabak',
+      'seblak',
+      'siomay',
+      'cilok',
+      'indomie',
+      'susu',
+      'matcha',
+      'latte',
+      'es kopi',
+      'air mineral',
     ],
   },
   {
@@ -154,6 +206,8 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
       'bensin',
       'pertalite',
       'pertamax',
+      'solar',
+      'dexlite',
       'bbm',
       'spbu',
       'shell',
@@ -181,6 +235,7 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
       'pesawat',
       'servis motor',
       'cuci motor',
+      'bengkel',
       'oli',
       'tambal ban',
     ],
@@ -209,6 +264,7 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
       'bpjs',
       'kos',
       'kost',
+      'kosan',
       'kontrakan',
       'sewa',
       'cicilan',
@@ -218,6 +274,8 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
       'iuran',
       'pajak',
       'stnk',
+      'spp',
+      'ukt',
       'admin',
     ],
   },
@@ -236,10 +294,22 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
       'transmart',
       'uniqlo',
       'baju',
+      'celana',
+      'kaos',
+      'jaket',
+      'tas',
       'sepatu',
       'skincare',
+      'parfum',
       'sabun',
       'shampoo',
+      'deterjen',
+      'odol',
+      'tisu',
+      'beras',
+      'telur',
+      'sayur',
+      'buah',
       'galon',
       'aqua',
       'gas',
@@ -323,19 +393,19 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
   },
   {
     categoryNames: ['gaji', 'salary'],
-    keywords: ['gaji', 'payroll', 'honor', 'tunjangan', 'thr', 'lembur'],
+    keywords: ['gaji', 'payroll', 'honor', 'tunjangan', 'thr', 'lembur', 'insentif', 'beasiswa', 'uang saku'],
   },
   {
     categoryNames: ['usaha', 'bisnis', 'penjualan'],
-    keywords: ['penjualan', 'omzet', 'jualan', 'order', 'pelanggan', 'toko', 'warung', 'kedai', 'kopi'],
+    keywords: ['penjualan', 'omzet', 'omset', 'jualan', 'order', 'pelanggan', 'toko', 'warung', 'kedai', 'kopi', 'reseller', 'dropship', 'profit', 'laba'],
   },
   {
     categoryNames: ['proyek lepas', 'freelance', 'proyek'],
-    keywords: ['proyek', 'project', 'freelance', 'klien', 'client', 'dp ', 'pelunasan', 'jasa', 'desain', 'foto', 'video'],
+    keywords: ['proyek', 'project', 'freelance', 'klien', 'client', 'dp ', 'pelunasan', 'jasa', 'desain', 'foto', 'video', 'komisi', 'bayaran'],
   },
   {
     categoryNames: ['hadiah', 'bonus', 'gift'],
-    keywords: ['hadiah', 'bonus', 'cashback', 'kado', 'angpao', 'giveaway', 'dividen', 'refund'],
+    keywords: ['hadiah', 'bonus', 'cashback', 'kado', 'angpao', 'giveaway', 'dividen', 'refund', 'royalti', 'bagi hasil'],
   },
 ];
 
@@ -602,6 +672,12 @@ export function matchWalletsInText(
 
   const found: Array<{ wallet: Wallet; index: number; token?: string }> = [];
   const lower = text.toLowerCase();
+  // Mask cashflow direction phrases ("dana masuk", "dana keluar", "kas masuk", "kas keluar")
+  // so they do not falsely match DANA e-wallet or Cash wallet names.
+  const walletSearchLower = lower.replace(
+    /\b(?:dana|kas)\s+(?:masuk|keluar)\b/gi,
+    (m) => ' '.repeat(m.length),
+  );
 
   // 1. Match by card last 4 digits first
   if (cardLastFour) {
@@ -634,7 +710,7 @@ export function matchWalletsInText(
     for (const term of Array.from(terms).sort((a, b) => b.length - a.length)) {
       if (term.length < 3) continue;
       const re = new RegExp(`\\b${escapeRegExp(term)}\\b`, 'i');
-      const m = re.exec(lower);
+      const m = re.exec(walletSearchLower);
       if (m && (bestPos === -1 || m.index < bestPos)) {
         bestPos = m.index;
         bestTerm = term;
@@ -661,7 +737,12 @@ export function matchWalletsInText(
   let stripped = text;
   for (const item of found) {
     if (item.token) {
-      const re = new RegExp(`(?:\\b(?:pakai|via|dari|ke|di)\\s+)?\\b${escapeRegExp(item.token)}\\b`, 'i');
+      const directionGuard =
+        item.token === 'dana' || item.token === 'kas' ? '(?!\\s+(?:masuk|keluar)\\b)' : '';
+      const re = new RegExp(
+        `(?:\\b(?:pakai|via|lewat|dari|ke|di|dengan|menggunakan)\\s+)?(?:\\b(?:saldo|dompet|rekening|akun|bank)\\s+)?\\b${escapeRegExp(item.token)}\\b${directionGuard}`,
+        'i',
+      );
       stripped = stripped.replace(re, ' ');
     }
   }
@@ -740,6 +821,11 @@ export function inferCategoryId(
   return fallback?.id ?? null;
 }
 
+function matchesKeyword(lower: string, kw: string): boolean {
+  if (kw.endsWith(' ')) return lower.includes(kw);
+  return new RegExp(`\\b${escapeRegExp(kw)}\\b`, 'i').test(lower);
+}
+
 function detectTransactionType(
   segment: string,
   matchedWalletsCount: number,
@@ -753,36 +839,74 @@ function detectTransactionType(
     return 'transfer';
   }
 
-  const hasIncome = INCOME_KEYWORDS.some((kw) => lower.includes(kw));
-  const hasExplicitExpense = EXPENSE_OVERRIDE_KEYWORDS.some((kw) => lower.includes(kw));
-  if (hasIncome && !hasExplicitExpense) {
+  if (EXPLICIT_EXPENSE_DIRECTION_RE.test(lower)) {
+    return 'expense';
+  }
+  if (EXPLICIT_INCOME_DIRECTION_RE.test(lower)) {
     return 'income';
   }
-  if (/\b(?:transfer\s+masuk|dana\s+masuk|kredit|diterima)\b/i.test(lower)) {
+
+  const hasExplicitExpense = EXPENSE_OVERRIDE_KEYWORDS.some((kw) => matchesKeyword(lower, kw));
+  if (hasExplicitExpense) {
+    return 'expense';
+  }
+
+  const hasIncome = INCOME_KEYWORDS.some((kw) => matchesKeyword(lower, kw));
+  if (hasIncome) {
     return 'income';
   }
   return 'expense';
 }
 
-function cleanDescription(raw: string, fallbackLabel: string): string {
-  const trimmed = raw
-    .replace(/\b(?:rp\.?|idr)\b/gi, ' ')
+const DIRECTION_AND_BOILERPLATE_RE =
+  /\b(?:uang\s+(?:keluar|masuk)|dana\s+(?:keluar|masuk)|kas\s+(?:keluar|masuk)|transaksi\s+(?:keluar|masuk|debit|kredit)|transfer\s+(?:keluar|masuk)|mutasi\s+(?:keluar|masuk)|aliran\s+(?:keluar|masuk)|catatan\s+(?:keluar|masuk)|pengeluaran|pemasukk?an|pendapatan|pembayaran\s+qris|catat(?:kan)?|tuliskan|masukkan|simpan(?:kan)?|rekam|sebesar|senilai|sejumlah|harganya|totalnya|nominal(?:nya)?)\b/gi;
+
+const LEADING_WRAPPER_RE =
+  /^\s*(?:keluar|masuk|bayar|membayar|pembayaran|beli|membeli|pembelian|belanja\s+di|terima|menerima|diterima|dapat|mendapat|mendapatkan|transaksi|kirim|transfer|tf|pindah|untuk|buat|dari|ke|di|pada|dengan|pakai|menggunakan|via|lewat|harga|total|qris|debit|kredit|berhasil|sukses|telah|sudah)\b[\s:,-]*/i;
+
+const TRAILING_WRAPPER_RE =
+  /[\s:,-]*\b(?:keluar|masuk|pakai|menggunakan|dengan|via|lewat|dari|ke|di|untuk|buat|sebesar|senilai|sejumlah|harga|total|berhasil|sukses|qris|debit|kredit)\s*$/i;
+
+/**
+ * Strips direction phrases ("uang keluar", "uang masuk", "pengeluaran", "pemasukan") and
+ * action boilerplate ("beli", "bayar", "terima", "sebesar") so saved notes contain only
+ * the clean item or transaction name while Taksa classifies type and category automatically.
+ */
+export function cleanTransactionName(raw: string, fallbackLabel: string): string {
+  let cleaned = raw
+    .replace(/\b(?:rp\.?|idr|rupiah)\b/gi, ' ')
     .replace(/(?:\*{2,}|x{2,})\s*\d{4}/gi, ' ')
-    .replace(/^\s*(?:bayar|beli|keluar|masuk|catat|transaksi|pembayaran|berhasil|sukses)\s+/i, '')
-    .replace(/\s+(?:pakai|via|dari|ke|di)\s*$/i, '')
+    .replace(DIRECTION_AND_BOILERPLATE_RE, ' ')
     .replace(/^[-:.,/|•·\s]+|[-:.,/|•·\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
-  if (!trimmed) return fallbackLabel;
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1, 100);
+  // Repeatedly peel chained leading/trailing action and direction wrappers until only the item name remains.
+  for (let pass = 0; pass < 6; pass += 1) {
+    const next = cleaned
+      .replace(LEADING_WRAPPER_RE, '')
+      .replace(TRAILING_WRAPPER_RE, '')
+      .replace(/^[-:.,/|•·\s]+|[-:.,/|•·\s]+$/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+
+  if (!cleaned) return fallbackLabel;
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1, 100);
+}
+
+function cleanDescription(raw: string, fallbackLabel: string): string {
+  return cleanTransactionName(raw, fallbackLabel);
 }
 
 /**
  * Parses natural Indonesian quick-chat text containing one or multiple transactions.
  * Examples:
  * - "bensin 30rb gopay, es teh 5rb tunai"
- * - "gaji masuk 8,5jt bni"
+ * - "uang keluar beli kopi kenangan 25rb gopay" -> note: "Kopi kenangan", type: "expense"
+ * - "uang masuk gaji bulanan 8,5jt bni" -> note: "Gaji bulanan", type: "income"
  * - "transfer 500rb bni ke gopay"
  */
 export function parseSmartEntryText(
@@ -817,9 +941,15 @@ export function parseSmartEntryText(
         ? matchedWallets[1]?.id ?? activeWallets.find((w) => w.id !== walletId)?.id ?? null
         : null;
 
-    const categoryId = inferCategoryId(segment, txType, ctx.categories, ctx.transactions);
+    const cleanedCandidate = cleanTransactionName(strippedText, '');
+    const categoryId = inferCategoryId(
+      cleanedCandidate || segment,
+      txType,
+      ctx.categories,
+      ctx.transactions,
+    );
     const catName = ctx.categories.find((c) => c.id === categoryId)?.name ?? 'Transaksi';
-    const note = cleanDescription(strippedText, txType === 'transfer' ? 'Transfer dompet' : catName);
+    const note = cleanedCandidate || (txType === 'transfer' ? 'Transfer dompet' : catName);
 
     results.push({
       id: createId(),
