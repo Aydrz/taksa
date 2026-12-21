@@ -70,6 +70,40 @@ export type TaksaShortcutAction =
   | 'expense'
   | 'income';
 
+export interface NativeBackupFolderStatus {
+  configured: boolean;
+  hasPermission: boolean;
+  folderLabel: string;
+  backupCount: number;
+  hasLatestFile?: boolean;
+  latestModifiedMs?: number;
+}
+
+export interface NativePickBackupFolderResult {
+  picked: boolean;
+  cancelled?: boolean;
+  folderLabel?: string;
+  error?: string;
+}
+
+export interface NativeWriteAutoBackupResult {
+  written: boolean;
+  permissionLost?: boolean;
+  folderLabel?: string;
+  latestFileName?: string;
+  dailyFileName?: string;
+  keptSnapshots?: number;
+  error?: string;
+}
+
+export interface NativeReadAutoBackupResult {
+  found: boolean;
+  fileName?: string;
+  jsonContent?: string;
+  modifiedMs?: number;
+  error?: string;
+}
+
 const VALID_SHORTCUT_ACTIONS = new Set<TaksaShortcutAction>([
   'quick-chat',
   'quick-voice',
@@ -109,6 +143,15 @@ interface TaksaDevicePluginContract {
   getWidgetPinSupport(): Promise<{ supported: boolean }>;
   requestPinWidget(options: { kind: AndroidWidgetKind }): Promise<{ requested: boolean }>;
   drainPendingShortcutAction(): Promise<{ action: string | null }>;
+  getBackupFolderStatus(): Promise<NativeBackupFolderStatus>;
+  pickBackupFolder(): Promise<NativePickBackupFolderResult>;
+  clearBackupFolder(): Promise<{ cleared: boolean }>;
+  writeAutoBackupFile(options: {
+    jsonContent: string;
+    dateKey: string;
+    keepDays: number;
+  }): Promise<NativeWriteAutoBackupResult>;
+  readLatestAutoBackup(): Promise<NativeReadAutoBackupResult>;
   addListener(
     eventName: 'shortcutActionReceived',
     listenerFunc: (payload: { action: string }) => void,
@@ -380,4 +423,90 @@ export function registerAndroidShortcutListener(
       void handle.remove();
     }
   };
+}
+
+export async function getNativeBackupFolderStatus(): Promise<NativeBackupFolderStatus> {
+  if (!isNativeAndroid()) {
+    return {
+      configured: false,
+      hasPermission: false,
+      folderLabel: '',
+      backupCount: 0,
+    };
+  }
+  try {
+    return await TaksaDevice.getBackupFolderStatus();
+  } catch {
+    return {
+      configured: false,
+      hasPermission: false,
+      folderLabel: '',
+      backupCount: 0,
+    };
+  }
+}
+
+export async function pickNativeBackupFolder(): Promise<NativePickBackupFolderResult> {
+  if (!isNativeAndroid()) {
+    return {
+      picked: false,
+      error: 'Pemilih folder SAF native hanya tersedia di aplikasi Android APK.',
+    };
+  }
+  try {
+    return await TaksaDevice.pickBackupFolder();
+  } catch (err) {
+    return {
+      picked: false,
+      error: err instanceof Error ? err.message : 'Gagal memilih folder backup.',
+    };
+  }
+}
+
+export async function clearNativeBackupFolder(): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  try {
+    const res = await TaksaDevice.clearBackupFolder();
+    return Boolean(res.cleared);
+  } catch {
+    return false;
+  }
+}
+
+export async function writeNativeAutoBackup(
+  jsonContent: string,
+  dateKey: string,
+  keepDays: number,
+): Promise<NativeWriteAutoBackupResult> {
+  if (!isNativeAndroid()) {
+    return {
+      written: false,
+      error: 'Auto-backup folder native hanya tersedia di aplikasi Android APK.',
+    };
+  }
+  try {
+    return await TaksaDevice.writeAutoBackupFile({ jsonContent, dateKey, keepDays });
+  } catch (err) {
+    return {
+      written: false,
+      error: err instanceof Error ? err.message : 'Gagal menulis file backup otomatis.',
+    };
+  }
+}
+
+export async function readNativeLatestAutoBackup(): Promise<NativeReadAutoBackupResult> {
+  if (!isNativeAndroid()) {
+    return {
+      found: false,
+      error: 'Baca backup otomatis dari folder hanya tersedia di aplikasi Android APK.',
+    };
+  }
+  try {
+    return await TaksaDevice.readLatestAutoBackup();
+  } catch (err) {
+    return {
+      found: false,
+      error: err instanceof Error ? err.message : 'Gagal membaca cadangan dari folder.',
+    };
+  }
 }

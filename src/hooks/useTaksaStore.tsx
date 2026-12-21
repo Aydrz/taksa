@@ -21,6 +21,17 @@ import {
   removeQuickPreset,
 } from '../data/quickPresets';
 import {
+  disconnectAutoBackupFolder,
+  executeAutoBackupWrite,
+  hydrateAutoBackupConfig,
+  isAutoBackupFolderSupported,
+  readAutoBackupConfigSync,
+  readLatestAutoBackupPayload,
+  selectAutoBackupFolder as pickAutoBackupFolderService,
+  writeAutoBackupConfig,
+  type AutoBackupConfig,
+} from '../data/autoBackupService';
+import {
   derivePlanStatus,
   readAllSpendingPlans,
   writeAllSpendingPlans,
@@ -257,6 +268,15 @@ interface TaksaContextValue {
   recordDebtPayment: (input: Omit<RecordDebtPaymentInput, 'date' | 'time'>) => Promise<void>;
   exportBackupPayload: () => Promise<BackupPayloadV1>;
   restoreBackupPayload: (payload: BackupPayloadV1) => Promise<void>;
+  autoBackupConfig: AutoBackupConfig;
+  autoBackupSupported: boolean;
+  pickAutoBackupFolder: () => Promise<boolean>;
+  toggleAutoBackupEnabled: (enabled: boolean) => Promise<void>;
+  setAutoBackupKeepDays: (days: number) => Promise<void>;
+  triggerAutoBackupNow: () => Promise<boolean>;
+  loadAutoBackupForRestore: () => Promise<{ payload: BackupPayloadV1 | null; fileName?: string; error?: string }>;
+  disconnectAutoBackup: () => Promise<void>;
+  refreshAutoBackupStatus: () => Promise<void>;
 }
 
 const TaksaContext = createContext<TaksaContextValue | null>(null);
@@ -310,6 +330,15 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const [presetsSheetOpen, setPresetsSheetOpen] = useState(false);
   const [allSpendingPlans, setAllSpendingPlans] = useState<SpendingPlan[]>([]);
   const spendingPlansRef = useRef<SpendingPlan[]>([]);
+  const [autoBackupConfig, setAutoBackupConfig] = useState<AutoBackupConfig>(() =>
+    readAutoBackupConfigSync(),
+  );
+  const autoBackupConfigRef = useRef<AutoBackupConfig>(autoBackupConfig);
+  const autoBackupTimerRef = useRef<number | null>(null);
+  const autoBackupInFlightRef = useRef(false);
+  const autoBackupDirtyRef = useRef(false);
+  const autoBackupHydratedRef = useRef(false);
+  const autoBackupSkipNextRef = useRef(false);
   const [historyPrefill, setHistoryPrefill] = useState<HistoryPrefillFilter | null>(null);
   const [bookSwitcherOpen, setBookSwitcherOpen] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
@@ -1468,6 +1497,184 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     [loadBookData, notify, settings],
   );
 
+  const autoBackupSupported = isAutoBackupFolderSupported();
+
+  const applyAutoBackupConfig = useCallback((next: AutoBackupConfig) => {
+    autoBackupConfigRef.current = next;
+    setAutoBackupConfig(next);
+  }, []);
+
+  const refreshAutoBackupStatus = useCallback(async () => {
+    const hydrated = await hydrateAutoBackupConfig();
+    applyAutoBackupConfig(hydrated);
+  }, [applyAutoBackupConfig]);
+
+  const runAutoBackupWrite = useCallback(
+    async (showFeedback: boolean): Promise<boolean> => {
+      const cfg = autoBackupConfigRef.current;
+      if (!cfg.hasFolderAccess) {
+        if (showFeedback) notify('Pilih folder tujuan backup terlebih dahulu.');
+        return false;
+      }
+      if (autoBackupInFlightRef.current) return false;
+      autoBackupInFlightRef.current = true;
+      autoBackupDirtyRef.current = false;
+      try {
+        const payload = await financeRepository.exportBackup();
+        const res = await executeAutoBackupWrite(payload, autoBackupConfigRef.current);
+        applyAutoBackupConfig(res.config);
+        if (res.ok) {
+          const refreshedSettings = await financeRepository.getSettings();
+          setSettings(refreshedSettings);
+          if (showFeedback) {
+            notify(`Cadangan otomatis tersimpan ke ${res.config.folderLabel || 'folder pilihan'}.`);
+          }
+          return true;
+        }
+        if (showFeedback && res.error) {
+          notify(res.error);
+        }
+        return false;
+      } catch (err) {
+        if (showFeedback) {
+          notify(err instanceof Error ? err.message : 'Gagal menjalankan backup otomatis.');
+        }
+        return false;
+      } finally {
+        autoBackupInFlightRef.current = false;
+      }
+    },
+    [applyAutoBackupConfig, notify],
+  );
+
+  const pickAutoBackupFolder = useCallback(async (): Promise<boolean> => {
+    const res = await pickAutoBackupFolderService(autoBackupConfigRef.current);
+    applyAutoBackupConfig(res.config);
+    if (!res.ok) {
+      if (!res.cancelled && res.error) notify(res.error);
+      return false;
+    }
+    notify(`Folder backup diatur: ${res.config.folderLabel || 'Folder pilihan'}.`);
+    await runAutoBackupWrite(false);
+    return true;
+  }, [applyAutoBackupConfig, notify, runAutoBackupWrite]);
+
+  const toggleAutoBackupEnabled = useCallback(
+    async (enabled: boolean) => {
+      const current = autoBackupConfigRef.current;
+      if (enabled && !current.hasFolderAccess) {
+        await pickAutoBackupFolder();
+        return;
+      }
+      const next = await writeAutoBackupConfig({ ...current, enabled });
+      applyAutoBackupConfig(next);
+      notify(enabled ? 'Backup otomatis JSON diaktifkan.' : 'Backup otomatis JSON dimatikan.');
+      if (enabled && next.hasFolderAccess) {
+        await runAutoBackupWrite(false);
+      }
+    },
+    [applyAutoBackupConfig, notify, pickAutoBackupFolder, runAutoBackupWrite],
+  );
+
+  const setAutoBackupKeepDays = useCallback(
+    async (days: number) => {
+      const next = await writeAutoBackupConfig({ ...autoBackupConfigRef.current, keepDays: days });
+      applyAutoBackupConfig(next);
+      notify(`Rotasi backup harian diatur ke ${next.keepDays} hari.`);
+    },
+    [applyAutoBackupConfig, notify],
+  );
+
+  const triggerAutoBackupNow = useCallback(async () => {
+    return runAutoBackupWrite(true);
+  }, [runAutoBackupWrite]);
+
+  const loadAutoBackupForRestore = useCallback(async () => {
+    return readLatestAutoBackupPayload();
+  }, []);
+
+  const disconnectAutoBackup = useCallback(async () => {
+    if (autoBackupTimerRef.current !== null) {
+      window.clearTimeout(autoBackupTimerRef.current);
+      autoBackupTimerRef.current = null;
+    }
+    autoBackupDirtyRef.current = false;
+    const next = await disconnectAutoBackupFolder(autoBackupConfigRef.current);
+    applyAutoBackupConfig(next);
+    notify('Tautan folder backup otomatis diputuskan.');
+  }, [applyAutoBackupConfig, notify]);
+
+  // Hydrate native SAF / local auto-backup folder status on mount
+  useEffect(() => {
+    void refreshAutoBackupStatus();
+  }, [refreshAutoBackupStatus]);
+
+  // Debounced automatic JSON backup whenever financial state changes
+  useEffect(() => {
+    if (loading) return;
+    if (!autoBackupHydratedRef.current) {
+      autoBackupHydratedRef.current = true;
+      const cfg = autoBackupConfigRef.current;
+      if (cfg.enabled && cfg.hasFolderAccess && cfg.lastDailyDate !== todayIsoLocal()) {
+        autoBackupTimerRef.current = window.setTimeout(() => {
+          autoBackupTimerRef.current = null;
+          void runAutoBackupWrite(false);
+        }, 2500);
+      }
+      return;
+    }
+    if (autoBackupSkipNextRef.current) {
+      autoBackupSkipNextRef.current = false;
+      return;
+    }
+    const cfg = autoBackupConfigRef.current;
+    if (!cfg.enabled || !cfg.hasFolderAccess) return;
+
+    autoBackupDirtyRef.current = true;
+    if (autoBackupTimerRef.current !== null) {
+      window.clearTimeout(autoBackupTimerRef.current);
+    }
+    autoBackupTimerRef.current = window.setTimeout(() => {
+      autoBackupTimerRef.current = null;
+      void runAutoBackupWrite(false);
+    }, 4000);
+  }, [
+    allSpendingPlans,
+    allWallets,
+    books,
+    budgets,
+    categories,
+    debts,
+    goals,
+    loading,
+    recurringRules,
+    runAutoBackupWrite,
+    transactions,
+  ]);
+
+  // Flush pending auto-backup immediately when app goes to background
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden && autoBackupDirtyRef.current) {
+        const cfg = autoBackupConfigRef.current;
+        if (cfg.enabled && cfg.hasFolderAccess) {
+          if (autoBackupTimerRef.current !== null) {
+            window.clearTimeout(autoBackupTimerRef.current);
+            autoBackupTimerRef.current = null;
+          }
+          void runAutoBackupWrite(false);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      if (autoBackupTimerRef.current !== null) {
+        window.clearTimeout(autoBackupTimerRef.current);
+      }
+    };
+  }, [runAutoBackupWrite]);
+
   const exportBackupPayload = useCallback(async () => {
     const payload = await financeRepository.exportBackup();
     const updated = await financeRepository.getSettings();
@@ -1477,6 +1684,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
 
   const restoreBackupPayload = useCallback(
     async (payload: BackupPayloadV1) => {
+      autoBackupSkipNextRef.current = true;
       await financeRepository.restoreBackup(payload);
       await refreshAll();
       notify('Data cadangan berhasil dipulihkan.');
@@ -1578,6 +1786,15 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       recordDebtPayment,
       exportBackupPayload,
       restoreBackupPayload,
+      autoBackupConfig,
+      autoBackupSupported,
+      pickAutoBackupFolder,
+      toggleAutoBackupEnabled,
+      setAutoBackupKeepDays,
+      triggerAutoBackupNow,
+      loadAutoBackupForRestore,
+      disconnectAutoBackup,
+      refreshAutoBackupStatus,
     }),
     [
       loading,
@@ -1665,6 +1882,15 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       recordDebtPayment,
       exportBackupPayload,
       restoreBackupPayload,
+      autoBackupConfig,
+      autoBackupSupported,
+      pickAutoBackupFolder,
+      toggleAutoBackupEnabled,
+      setAutoBackupKeepDays,
+      triggerAutoBackupNow,
+      loadAutoBackupForRestore,
+      disconnectAutoBackup,
+      refreshAutoBackupStatus,
     ],
   );
 

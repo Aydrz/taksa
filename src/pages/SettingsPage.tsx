@@ -8,6 +8,8 @@ import {
   DownloadSimple,
   FileCsv,
   Fingerprint,
+  FolderOpen,
+  FolderSimple,
   Lock,
   Palette,
   Plus,
@@ -15,8 +17,10 @@ import {
   ShieldCheck,
   SquaresFour,
   Tag,
+  Trash,
   UploadSimple,
 } from '@phosphor-icons/react';
+import { AUTO_BACKUP_KEEP_OPTIONS } from '../data/autoBackupService';
 import {
   buildTransactionsCsv,
   parseBackupJson,
@@ -60,6 +64,15 @@ export function SettingsPage() {
     updateSecuritySettings,
     exportBackupPayload,
     restoreBackupPayload,
+    autoBackupConfig,
+    autoBackupSupported,
+    pickAutoBackupFolder,
+    toggleAutoBackupEnabled,
+    setAutoBackupKeepDays,
+    triggerAutoBackupNow,
+    loadAutoBackupForRestore,
+    disconnectAutoBackup,
+    refreshAutoBackupStatus,
     notify,
   } = useTaksa();
 
@@ -81,6 +94,10 @@ export function SettingsPage() {
   const [pinError, setPinError] = useState<string | null>(null);
   const exportCsvAction = useAsyncAction({ minDurationMs: 140 });
   const exportJsonAction = useAsyncAction({ minDurationMs: 180 });
+  const autoBackupPickAction = useAsyncAction();
+  const autoBackupRunAction = useAsyncAction({ minDurationMs: 160 });
+  const autoBackupRestoreAction = useAsyncAction();
+  const autoBackupDisconnectAction = useAsyncAction();
   const restoreAction = useAsyncAction();
   const saveCategoryAction = useAsyncAction();
   const savePinAction = useAsyncAction();
@@ -94,10 +111,11 @@ export function SettingsPage() {
   const refreshDeviceStatus = useCallback(async () => {
     const bio = await getNativeBiometricStatus();
     setBiometricStatus(bio);
+    await refreshAutoBackupStatus();
     if (!nativeAndroid) return;
     const pinOk = await getNativeWidgetPinSupport();
     setWidgetPinSupported(pinOk);
-  }, [nativeAndroid]);
+  }, [nativeAndroid, refreshAutoBackupStatus]);
 
   const handlePinWidget = async (kind: AndroidWidgetKind) => {
     if (!nativeAndroid || pinningWidget) return;
@@ -234,6 +252,19 @@ export function SettingsPage() {
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Gagal membuat cadangan JSON.');
       }
+    });
+  };
+
+  const handleRestoreFromAutoFolder = async () => {
+    if (autoBackupRestoreAction.busy) return;
+    setRestoreError(null);
+    await autoBackupRestoreAction.run(async () => {
+      const res = await loadAutoBackupForRestore();
+      if (!res.payload) {
+        setRestoreError(res.error || 'Belum ada cadangan JSON di folder backup otomatis.');
+        return;
+      }
+      setRestorePreview(res.payload);
     });
   };
 
@@ -433,6 +464,174 @@ export function SettingsPage() {
             {restoreError}
           </p>
         ) : null}
+
+        {/* Auto-Backup JSON to Device Folder (Android SAF + Desktop Folder) */}
+        <div className="pt-3 border-t border-[var(--taksa-border-subtle)] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <FolderSimple size={18} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-ink">Backup Otomatis JSON (Lokal)</p>
+                <p className="text-[11px] text-muted leading-snug">
+                  Simpan ke folder HP tanpa cloud & tahan uninstall
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                autoBackupConfig.enabled && autoBackupConfig.hasFolderAccess
+                  ? 'bg-success/15 text-success'
+                  : 'bg-surface-alt text-muted'
+              }`}
+            >
+              {autoBackupConfig.enabled && autoBackupConfig.hasFolderAccess ? 'Aktif' : 'Nonaktif'}
+            </span>
+          </div>
+
+          <div className="rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="text-[11px] text-muted">Folder Tujuan</p>
+                <p className="text-xs font-medium text-ink truncate mt-0.5">
+                  {autoBackupConfig.folderLabel
+                    ? autoBackupConfig.folderLabel
+                    : autoBackupSupported
+                      ? 'Belum dipilih'
+                      : 'Tersedia di Android APK / Chrome Desktop'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  loading={autoBackupPickAction.busy}
+                  loadingLabel="Membuka..."
+                  disabled={!autoBackupSupported}
+                  onClick={() => void autoBackupPickAction.run(() => pickAutoBackupFolder())}
+                  className="min-h-[36px] px-3 rounded-full text-xs"
+                >
+                  <FolderOpen size={14} weight="duotone" aria-hidden="true" />
+                  <span>{autoBackupConfig.folderLabel ? 'Ganti' : 'Pilih Folder'}</span>
+                </ActionButton>
+                {autoBackupConfig.folderLabel ? (
+                  <button
+                    type="button"
+                    disabled={autoBackupDisconnectAction.busy}
+                    onClick={() => void autoBackupDisconnectAction.run(() => disconnectAutoBackup())}
+                    aria-label="Putuskan folder backup otomatis"
+                    className="w-9 h-9 rounded-full bg-danger/12 text-danger flex items-center justify-center hover:bg-danger/20 disabled:opacity-50"
+                  >
+                    <Trash size={14} weight="duotone" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {autoBackupSupported ? (
+              <>
+                <div className="pt-2.5 border-t border-[var(--taksa-border-subtle)] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink">Otomatis simpan saat data berubah</p>
+                    <p className="text-[11px] text-muted">
+                      Menulis taksa-autobackup-latest.json + rotasi harian
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoBackupConfig.enabled && autoBackupConfig.hasFolderAccess}
+                    aria-label="Aktifkan backup otomatis JSON ke folder perangkat"
+                    onClick={() =>
+                      void toggleAutoBackupEnabled(
+                        !(autoBackupConfig.enabled && autoBackupConfig.hasFolderAccess),
+                      )
+                    }
+                    className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                      autoBackupConfig.enabled && autoBackupConfig.hasFolderAccess
+                        ? 'bg-[#8538FD]'
+                        : 'bg-[var(--taksa-well-bg)] border border-[var(--taksa-border)]'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                        autoBackupConfig.enabled && autoBackupConfig.hasFolderAccess
+                          ? 'translate-x-6'
+                          : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                  <span className="text-[11px] text-muted">Simpan cadangan harian:</span>
+                  <div className="inline-flex items-center gap-1">
+                    {AUTO_BACKUP_KEEP_OPTIONS.map((days) => {
+                      const active = autoBackupConfig.keepDays === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => void setAutoBackupKeepDays(days)}
+                          className={`min-h-[28px] px-2.5 rounded-full text-[11px] font-semibold taksa-num transition-colors ${
+                            active
+                              ? 'bg-[#8538FD] text-white'
+                              : 'bg-surface border border-[var(--taksa-border-subtle)] text-muted hover:text-ink'
+                          }`}
+                        >
+                          {days} hr
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {autoBackupConfig.hasFolderAccess ? (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <ActionButton
+                      type="button"
+                      variant="secondary"
+                      loading={autoBackupRunAction.busy}
+                      loadingLabel="Menyimpan..."
+                      onClick={() => void autoBackupRunAction.run(() => triggerAutoBackupNow())}
+                      className="min-h-[40px] px-3 rounded-xl text-xs"
+                    >
+                      <ArrowsClockwise size={14} weight="bold" aria-hidden="true" />
+                      <span>Backup Sekarang</span>
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      variant="secondary"
+                      loading={autoBackupRestoreAction.busy}
+                      loadingLabel="Membaca..."
+                      onClick={() => void handleRestoreFromAutoFolder()}
+                      className="min-h-[40px] px-3 rounded-xl text-xs"
+                    >
+                      <UploadSimple size={14} weight="duotone" aria-hidden="true" />
+                      <span>Pulihkan Folder</span>
+                    </ActionButton>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+
+            {autoBackupConfig.lastError ? (
+              <p role="alert" className="text-[11px] text-danger leading-snug">
+                {autoBackupConfig.lastError}
+              </p>
+            ) : autoBackupConfig.lastAutoBackupAt ? (
+              <p className="taksa-num text-[11px] text-muted">
+                Tersimpan otomatis:{' '}
+                {new Intl.DateTimeFormat('id-ID', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }).format(new Date(autoBackupConfig.lastAutoBackupAt))}
+                {autoBackupConfig.snapshotCount > 0
+                  ? ` · ${autoBackupConfig.snapshotCount} file harian`
+                  : ''}
+              </p>
+            ) : null}
+          </div>
+        </div>
       </section>
 
       {/* PIN Security */}

@@ -74,7 +74,7 @@ jobs:
           INPUT_PUBLISH: ${{ inputs.publish_release }}
         run: |
           set -euo pipefail
-          PKG_VERSION="$(node -p "require('./package.json').version.trim()")"
+          PKG_VERSION="$(node -p "const p = require('./package.json'); (p.appVersion || p.version || '').trim()")"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RAW_TAG="${GITHUB_REF#refs/tags/}"
             APP_VERSION="${RAW_TAG#v}"
@@ -92,7 +92,7 @@ jobs:
             fi
           fi
 
-          if [[ ! "${APP_VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+          if [[ ! "${APP_VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))? ]]; then
             echo "::error::Invalid SemVer version: ${APP_VERSION}"
             exit 1
           fi
@@ -100,7 +100,12 @@ jobs:
           MAJOR="${BASH_REMATCH[1]}"
           MINOR="${BASH_REMATCH[2]}"
           PATCH="${BASH_REMATCH[3]}"
-          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          REV="${BASH_REMATCH[5]:-0}"
+          if (( REV == 0 && MAJOR == 0 && (MINOR < 2 || (MINOR == 2 && PATCH <= 4)) )); then
+            VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          else
+            VERSION_CODE=$(( MAJOR * 100000 + MINOR * 1000 + PATCH * 10 + REV ))
+          fi
           if (( VERSION_CODE < 1 )); then
             VERSION_CODE=1
           fi
@@ -120,6 +125,8 @@ jobs:
           echo "Resolved Taksa ${RAW_TAG} (versionName=${APP_VERSION}, versionCode=${VERSION_CODE}, prerelease=${IS_PRERELEASE}, publish=${SHOULD_PUBLISH})"
 
       - name: Build production web bundle
+        env:
+          TAKSA_APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: npm run build
 
       - name: Sync Capacitor Android project

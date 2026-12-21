@@ -11,21 +11,27 @@ import {
 } from '../../src/data/appUpdater';
 
 describe('appUpdater', () => {
-  it('membandingkan semver dengan benar termasuk prerelease dan v prefix', () => {
+  it('membandingkan semver dengan benar termasuk 4-segmen, prerelease dan v prefix', () => {
     expect(compareSemver('v1.0.1', '1.0.0')).toBe(1);
     expect(compareSemver('1.1.0', '1.0.9')).toBe(1);
     expect(compareSemver('2.0.0', '1.99.99')).toBe(1);
     expect(compareSemver('1.0.0', 'v1.0.0')).toBe(0);
     expect(compareSemver('1.0.0', '1.0.0-rc.1')).toBe(1);
     expect(compareSemver('1.0.0-beta.2', '1.0.1')).toBe(-1);
+    expect(compareSemver('0.2.4.2', '0.2.4')).toBe(1);
+    expect(compareSemver('0.2.5', '0.2.4.2')).toBe(1);
+    expect(compareSemver('0.2.4.2', '0.2.4.1')).toBe(1);
   });
 
-  it('menghitung Android versionCode secara monoton dari semver termasuk 0.x pre-release', () => {
+  it('menghitung Android versionCode secara monoton dari semver termasuk 0.x dan 4-segmen', () => {
     expect(computeAndroidVersionCode('0.1.0')).toBe(100);
     expect(computeAndroidVersionCode('0.1.1')).toBe(101);
     expect(computeAndroidVersionCode('0.2.0')).toBe(200);
-    expect(computeAndroidVersionCode('1.0.0')).toBe(10000);
-    expect(computeAndroidVersionCode('2.0.0')).toBe(20000);
+    expect(computeAndroidVersionCode('0.2.4')).toBe(204);
+    expect(computeAndroidVersionCode('0.2.4.2')).toBe(2042);
+    expect(computeAndroidVersionCode('0.2.5')).toBe(2050);
+    expect(computeAndroidVersionCode('1.0.0')).toBe(100000);
+    expect(computeAndroidVersionCode('2.0.0')).toBe(200000);
   });
 
   it('memvalidasi domain APK resmi GitHub saja', () => {

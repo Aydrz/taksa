@@ -6,11 +6,15 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version?: string;
+  appVersion?: string;
 };
+
+const resolvedAppVersion =
+  process.env.TAKSA_APP_VERSION?.trim() || pkg.appVersion?.trim() || pkg.version?.trim() || '1.0.0';
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version ?? '1.0.0'),
+    __APP_VERSION__: JSON.stringify(resolvedAppVersion),
   },
   plugins: [
     react(),

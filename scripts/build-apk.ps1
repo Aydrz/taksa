@@ -69,11 +69,19 @@ if ($nodeDir) {
 
 Set-Location $projectRoot
 $pkg = Get-Content (Join-Path $projectRoot "package.json") -Raw | ConvertFrom-Json
-$appVersion = if ($pkg.version) { [string]$pkg.version } else { "0.1.0" }
-$verMatch = [regex]::Match($appVersion.Trim(), '^(\d+)\.(\d+)\.(\d+)')
+$appVersion = if ($pkg.appVersion) { [string]$pkg.appVersion } elseif ($pkg.version) { [string]$pkg.version } else { "0.1.0" }
+$verMatch = [regex]::Match($appVersion.Trim(), '^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?')
 $isPrerelease = $verMatch.Success -and ([int]$verMatch.Groups[1].Value -eq 0)
 $versionCode = if ($verMatch.Success) {
-  [int][math]::Max(1, ([int]$verMatch.Groups[1].Value * 10000) + ([int]$verMatch.Groups[2].Value * 100) + [int]$verMatch.Groups[3].Value)
+  $maj = [int]$verMatch.Groups[1].Value
+  $min = [int]$verMatch.Groups[2].Value
+  $pat = [int]$verMatch.Groups[3].Value
+  $rev = if ($verMatch.Groups[4].Success) { [int]$verMatch.Groups[4].Value } else { 0 }
+  if ($rev -eq 0 -and $maj -eq 0 -and ($min -lt 2 -or ($min -eq 2 -and $pat -le 4))) {
+    [int][math]::Max(1, ($maj * 10000) + ($min * 100) + $pat)
+  } else {
+    [int][math]::Max(1, ($maj * 100000) + ($min * 1000) + ($pat * 10) + $rev)
+  }
 } else {
   100
 }

@@ -84,19 +84,30 @@ export interface RawVersionManifest {
 }
 
 /**
- * Computes Android monotonic versionCode from SemVer:
- * 0.1.0 -> 100, 0.1.1 -> 101, 0.2.0 -> 200, 1.0.0 -> 10000.
+ * Computes Android monotonic versionCode from 3-part or 4-part SemVer:
+ * 0.1.0 -> 100, 0.2.4 -> 204, 0.2.4.2 -> 2042, 0.2.5 -> 2050, 1.0.0 -> 100000.
  */
 export function computeAndroidVersionCode(version: string): number {
   const parsed = parseSemver(version);
   if (!parsed) return 100;
-  return Math.max(1, parsed.major * 10000 + parsed.minor * 100 + parsed.patch);
+  if (
+    parsed.revision === 0 &&
+    parsed.major === 0 &&
+    (parsed.minor < 2 || (parsed.minor === 2 && parsed.patch <= 4))
+  ) {
+    return Math.max(1, parsed.major * 10000 + parsed.minor * 100 + parsed.patch);
+  }
+  return Math.max(
+    1,
+    parsed.major * 100000 + parsed.minor * 1000 + parsed.patch * 10 + parsed.revision,
+  );
 }
 
 interface ParsedSemver {
   major: number;
   minor: number;
   patch: number;
+  revision: number;
   prerelease: string;
 }
 
@@ -106,13 +117,16 @@ export function normalizeVersionTag(raw: string): string {
 
 export function parseSemver(raw: string): ParsedSemver | null {
   const clean = normalizeVersionTag(raw);
-  const match = clean.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+  const match = clean.match(
+    /^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/,
+  );
   if (!match) return null;
   return {
     major: Number(match[1]),
     minor: Number(match[2]),
     patch: Number(match[3]),
-    prerelease: match[4] ?? '',
+    revision: match[4] ? Number(match[4]) : 0,
+    prerelease: match[5] ?? '',
   };
 }
 
@@ -131,6 +145,7 @@ export function compareSemver(a: string, b: string): number {
   if (pa.major !== pb.major) return pa.major > pb.major ? 1 : -1;
   if (pa.minor !== pb.minor) return pa.minor > pb.minor ? 1 : -1;
   if (pa.patch !== pb.patch) return pa.patch > pb.patch ? 1 : -1;
+  if (pa.revision !== pb.revision) return pa.revision > pb.revision ? 1 : -1;
 
   if (!pa.prerelease && pb.prerelease) return 1;
   if (pa.prerelease && !pb.prerelease) return -1;

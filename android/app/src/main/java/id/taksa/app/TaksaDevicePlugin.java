@@ -6,15 +6,19 @@ import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.UriPermission;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -35,11 +39,22 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -64,7 +79,15 @@ public class TaksaDevicePlugin extends Plugin {
     static final String KEY_LAST_TX_DATE = "last_tx_date";
     static final String KEY_UPCOMING_BILLS = "upcoming_bills_json";
     static final String KEY_PENDING_SHORTCUT = "pending_shortcut_action";
+    static final String KEY_AUTOBACKUP_TREE_URI = "autobackup_tree_uri";
+    static final String KEY_AUTOBACKUP_FOLDER_LABEL = "autobackup_folder_label";
     static final String CHANNEL_ID = "taksa_reminders";
+    private static final String AUTOBACKUP_LATEST_NAME = "taksa-autobackup-latest.json";
+    private static final Pattern AUTOBACKUP_DAILY_PATTERN = Pattern.compile(
+        "^taksa-autobackup-(\\d{4}-\\d{2}-\\d{2})\\.json$",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final int MAX_BACKUP_READ_BYTES = 15 * 1024 * 1024;
     private static final int REQ_POST_NOTIFICATIONS = 4092;
     private static final int REQ_ALARM_DAILY = 4101;
     private static final int REQ_ALARM_BILL_H1 = 4102;
@@ -77,6 +100,7 @@ public class TaksaDevicePlugin extends Plugin {
 
     private static volatile WeakReference<TaksaDevicePlugin> activeInstance = new WeakReference<>(null);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService backupExecutor = Executors.newSingleThreadExecutor();
     private SpeechRecognizer activeSpeechRecognizer = null;
     private PluginCall activeSpeechCall = null;
     private boolean manualSpeechActive = false;
@@ -99,6 +123,7 @@ public class TaksaDevicePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         finishSpeechSession(true, null, null);
+        backupExecutor.shutdown();
         TaksaDevicePlugin current = activeInstance.get();
         if (current == this) {
             activeInstance = new WeakReference<>(null);
@@ -892,5 +917,450 @@ public class TaksaDevicePlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("action", action);
         call.resolve(res);
+    }
+
+    private boolean hasPersistedFolderPermission(Context ctx, Uri treeUri) {
+        if (ctx == null || treeUri == null) return false;
+        String target = treeUri.toString();
+        List<UriPermission> perms = ctx.getContentResolver().getPersistedUriPermissions();
+        for (UriPermission perm : perms) {
+            if (
+                perm.getUri() != null &&
+                target.equals(perm.getUri().toString()) &&
+                perm.isReadPermission() &&
+                perm.isWritePermission()
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String formatSafFolderLabel(Uri treeUri) {
+        if (treeUri == null) return "Folder Backup";
+        try {
+            String docId = DocumentsContract.getTreeDocumentId(treeUri);
+            if (docId != null && !docId.trim().isEmpty()) {
+                String clean = docId.trim();
+                if (clean.startsWith("primary:")) {
+                    String rest = clean.substring("primary:".length());
+                    return rest.isEmpty() ? "Penyimpanan Internal" : rest;
+                }
+                return clean.replace(":", " / ");
+            }
+        } catch (Exception ignored) {
+            // Fall back to URI last path segment.
+        }
+        String last = treeUri.getLastPathSegment();
+        return (last != null && !last.trim().isEmpty()) ? last.trim() : "Folder Backup";
+    }
+
+    private static final class SafChildDoc {
+        final String docId;
+        final String displayName;
+        final long lastModified;
+
+        SafChildDoc(String docId, String displayName, long lastModified) {
+            this.docId = docId;
+            this.displayName = displayName;
+            this.lastModified = lastModified;
+        }
+    }
+
+    private List<SafChildDoc> listSafChildren(ContentResolver cr, Uri treeUri) {
+        List<SafChildDoc> items = new ArrayList<>();
+        String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
+        String[] projection = new String[] {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        };
+        try (Cursor cursor = cr.query(childrenUri, projection, null, null, null)) {
+            if (cursor == null) return items;
+            int idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
+            while (cursor.moveToNext()) {
+                String docId = idIdx >= 0 ? cursor.getString(idIdx) : null;
+                String name = nameIdx >= 0 ? cursor.getString(nameIdx) : null;
+                long modified = (modIdx >= 0 && !cursor.isNull(modIdx)) ? cursor.getLong(modIdx) : 0L;
+                if (docId != null && name != null) {
+                    items.add(new SafChildDoc(docId, name, modified));
+                }
+            }
+        }
+        return items;
+    }
+
+    private void upsertSafJsonDocument(
+        ContentResolver cr,
+        Uri treeUri,
+        Uri parentDocUri,
+        Map<String, SafChildDoc> existingByLowerName,
+        String fileName,
+        byte[] contentBytes
+    ) throws Exception {
+        SafChildDoc existing = existingByLowerName.get(fileName.toLowerCase(Locale.US));
+        Uri targetUri;
+        if (existing != null) {
+            targetUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, existing.docId);
+        } else {
+            targetUri = DocumentsContract.createDocument(cr, parentDocUri, "application/json", fileName);
+            if (targetUri == null) {
+                throw new IllegalStateException("Gagal membuat berkas " + fileName + " di folder pilihan.");
+            }
+        }
+
+        OutputStream out = null;
+        try {
+            try {
+                out = cr.openOutputStream(targetUri, "wt");
+            } catch (Exception ignored) {
+                out = cr.openOutputStream(targetUri, "w");
+            }
+            if (out == null) {
+                throw new IllegalStateException("Tidak dapat membuka aliran tulis untuk " + fileName);
+            }
+            out.write(contentBytes);
+            out.flush();
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Exception ignored) {
+                    // Ignore close error.
+                }
+            }
+        }
+    }
+
+    @PluginMethod
+    public void getBackupFolderStatus(PluginCall call) {
+        Context ctx = getContext();
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedUri = prefs.getString(KEY_AUTOBACKUP_TREE_URI, null);
+        String savedLabel = prefs.getString(KEY_AUTOBACKUP_FOLDER_LABEL, null);
+
+        if (savedUri == null || savedUri.trim().isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("configured", false);
+            res.put("hasPermission", false);
+            res.put("folderLabel", "");
+            res.put("backupCount", 0);
+            call.resolve(res);
+            return;
+        }
+
+        Uri treeUri = Uri.parse(savedUri);
+        boolean hasPerm = hasPersistedFolderPermission(ctx, treeUri);
+        if (!hasPerm) {
+            JSObject res = new JSObject();
+            res.put("configured", true);
+            res.put("hasPermission", false);
+            res.put("folderLabel", savedLabel != null ? savedLabel : formatSafFolderLabel(treeUri));
+            res.put("backupCount", 0);
+            call.resolve(res);
+            return;
+        }
+
+        backupExecutor.execute(() -> {
+            int dailyCount = 0;
+            long latestModified = 0L;
+            boolean hasLatest = false;
+            boolean accessible = true;
+            try {
+                List<SafChildDoc> docs = listSafChildren(ctx.getContentResolver(), treeUri);
+                for (SafChildDoc doc : docs) {
+                    if (doc.displayName.equalsIgnoreCase(AUTOBACKUP_LATEST_NAME)) {
+                        hasLatest = true;
+                        latestModified = Math.max(latestModified, doc.lastModified);
+                    } else if (AUTOBACKUP_DAILY_PATTERN.matcher(doc.displayName).matches()) {
+                        dailyCount += 1;
+                        latestModified = Math.max(latestModified, doc.lastModified);
+                    }
+                }
+            } catch (Exception ex) {
+                accessible = false;
+            }
+
+            JSObject res = new JSObject();
+            res.put("configured", true);
+            res.put("hasPermission", accessible);
+            res.put("folderLabel", savedLabel != null ? savedLabel : formatSafFolderLabel(treeUri));
+            res.put("backupCount", dailyCount);
+            res.put("hasLatestFile", hasLatest);
+            if (latestModified > 0L) {
+                res.put("latestModifiedMs", latestModified);
+            }
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void pickBackupFolder(PluginCall call) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION |
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            );
+            startActivityForResult(call, intent, "onBackupFolderPicked");
+        } catch (Exception ex) {
+            JSObject res = new JSObject();
+            res.put("picked", false);
+            res.put("cancelled", false);
+            res.put("error", "Pemilih folder Android tidak tersedia di perangkat ini.");
+            call.resolve(res);
+        }
+    }
+
+    @ActivityCallback
+    private void onBackupFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject res = new JSObject();
+            res.put("picked", false);
+            res.put("cancelled", true);
+            call.resolve(res);
+            return;
+        }
+
+        Uri treeUri = result.getData().getData();
+        if (treeUri == null) {
+            JSObject res = new JSObject();
+            res.put("picked", false);
+            res.put("cancelled", true);
+            call.resolve(res);
+            return;
+        }
+
+        Context ctx = getContext();
+        try {
+            int takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            ctx.getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
+            String label = formatSafFolderLabel(treeUri);
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs
+                .edit()
+                .putString(KEY_AUTOBACKUP_TREE_URI, treeUri.toString())
+                .putString(KEY_AUTOBACKUP_FOLDER_LABEL, label)
+                .apply();
+
+            JSObject res = new JSObject();
+            res.put("picked", true);
+            res.put("cancelled", false);
+            res.put("folderLabel", label);
+            call.resolve(res);
+        } catch (Exception ex) {
+            JSObject res = new JSObject();
+            res.put("picked", false);
+            res.put("cancelled", false);
+            res.put("error", "Gagal menyimpan izin folder pilihan: " + ex.getMessage());
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void clearBackupFolder(PluginCall call) {
+        Context ctx = getContext();
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedUri = prefs.getString(KEY_AUTOBACKUP_TREE_URI, null);
+        if (savedUri != null && !savedUri.trim().isEmpty()) {
+            try {
+                ctx.getContentResolver().releasePersistableUriPermission(
+                    Uri.parse(savedUri),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                );
+            } catch (Exception ignored) {
+                // Ignore if permission was already revoked externally.
+            }
+        }
+        prefs.edit().remove(KEY_AUTOBACKUP_TREE_URI).remove(KEY_AUTOBACKUP_FOLDER_LABEL).apply();
+        JSObject res = new JSObject();
+        res.put("cleared", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void writeAutoBackupFile(PluginCall call) {
+        String jsonContent = call.getString("jsonContent", "");
+        String dateKey = call.getString("dateKey", "");
+        int keepDays = Math.max(1, Math.min(30, call.getInt("keepDays", 7)));
+
+        if (jsonContent == null || jsonContent.trim().isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("written", false);
+            res.put("error", "Isi cadangan JSON kosong.");
+            call.resolve(res);
+            return;
+        }
+
+        Context ctx = getContext();
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedUri = prefs.getString(KEY_AUTOBACKUP_TREE_URI, null);
+        String savedLabel = prefs.getString(KEY_AUTOBACKUP_FOLDER_LABEL, "Folder Backup");
+        if (savedUri == null || savedUri.trim().isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("written", false);
+            res.put("permissionLost", true);
+            res.put("error", "Folder backup otomatis belum dipilih.");
+            call.resolve(res);
+            return;
+        }
+
+        Uri treeUri = Uri.parse(savedUri);
+        if (!hasPersistedFolderPermission(ctx, treeUri)) {
+            JSObject res = new JSObject();
+            res.put("written", false);
+            res.put("permissionLost", true);
+            res.put("error", "Izin akses folder backup tercabut. Pilih ulang folder di Pengaturan.");
+            call.resolve(res);
+            return;
+        }
+
+        backupExecutor.execute(() -> {
+            try {
+                ContentResolver cr = ctx.getContentResolver();
+                String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                Uri parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId);
+
+                List<SafChildDoc> docs = listSafChildren(cr, treeUri);
+                Map<String, SafChildDoc> byLowerName = new HashMap<>();
+                for (SafChildDoc doc : docs) {
+                    byLowerName.put(doc.displayName.toLowerCase(Locale.US), doc);
+                }
+
+                byte[] utf8Bytes = jsonContent.getBytes(StandardCharsets.UTF_8);
+                upsertSafJsonDocument(cr, treeUri, parentDocUri, byLowerName, AUTOBACKUP_LATEST_NAME, utf8Bytes);
+
+                String dailyFileName = "";
+                if (dateKey != null && dateKey.matches("^\\d{4}-\\d{2}-\\d{2}$")) {
+                    dailyFileName = "taksa-autobackup-" + dateKey + ".json";
+                    upsertSafJsonDocument(cr, treeUri, parentDocUri, byLowerName, dailyFileName, utf8Bytes);
+                }
+
+                // Re-list and prune daily rolling snapshots older than keepDays (never touch unrelated files)
+                List<SafChildDoc> updatedDocs = listSafChildren(cr, treeUri);
+                List<SafChildDoc> dailyDocs = new ArrayList<>();
+                for (SafChildDoc doc : updatedDocs) {
+                    Matcher m = AUTOBACKUP_DAILY_PATTERN.matcher(doc.displayName);
+                    if (m.matches()) {
+                        dailyDocs.add(doc);
+                    }
+                }
+                Collections.sort(dailyDocs, (a, b) -> b.displayName.compareToIgnoreCase(a.displayName));
+
+                int keptCount = Math.min(dailyDocs.size(), keepDays);
+                for (int i = keepDays; i < dailyDocs.size(); i += 1) {
+                    SafChildDoc stale = dailyDocs.get(i);
+                    try {
+                        Uri staleUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, stale.docId);
+                        DocumentsContract.deleteDocument(cr, staleUri);
+                    } catch (Exception ignored) {
+                        // Ignore individual delete failure so fresh backup still succeeds.
+                    }
+                }
+
+                JSObject res = new JSObject();
+                res.put("written", true);
+                res.put("folderLabel", savedLabel);
+                res.put("latestFileName", AUTOBACKUP_LATEST_NAME);
+                res.put("dailyFileName", dailyFileName);
+                res.put("keptSnapshots", keptCount);
+                call.resolve(res);
+            } catch (Exception ex) {
+                JSObject res = new JSObject();
+                res.put("written", false);
+                res.put("error", "Gagal menulis cadangan otomatis: " + ex.getMessage());
+                call.resolve(res);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void readLatestAutoBackup(PluginCall call) {
+        Context ctx = getContext();
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedUri = prefs.getString(KEY_AUTOBACKUP_TREE_URI, null);
+        if (savedUri == null || savedUri.trim().isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            res.put("error", "Folder backup otomatis belum dipilih.");
+            call.resolve(res);
+            return;
+        }
+
+        Uri treeUri = Uri.parse(savedUri);
+        if (!hasPersistedFolderPermission(ctx, treeUri)) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            res.put("error", "Izin folder backup tercabut. Pilih ulang folder terlebih dahulu.");
+            call.resolve(res);
+            return;
+        }
+
+        backupExecutor.execute(() -> {
+            try {
+                ContentResolver cr = ctx.getContentResolver();
+                List<SafChildDoc> docs = listSafChildren(cr, treeUri);
+                SafChildDoc latestDoc = null;
+                List<SafChildDoc> dailyDocs = new ArrayList<>();
+
+                for (SafChildDoc doc : docs) {
+                    if (doc.displayName.equalsIgnoreCase(AUTOBACKUP_LATEST_NAME)) {
+                        latestDoc = doc;
+                    } else if (AUTOBACKUP_DAILY_PATTERN.matcher(doc.displayName).matches()) {
+                        dailyDocs.add(doc);
+                    }
+                }
+
+                if (latestDoc == null && !dailyDocs.isEmpty()) {
+                    Collections.sort(dailyDocs, (a, b) -> b.displayName.compareToIgnoreCase(a.displayName));
+                    latestDoc = dailyDocs.get(0);
+                }
+
+                if (latestDoc == null) {
+                    JSObject res = new JSObject();
+                    res.put("found", false);
+                    res.put("error", "Belum ada berkas cadangan Taksa di folder tersebut.");
+                    call.resolve(res);
+                    return;
+                }
+
+                Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, latestDoc.docId);
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                try (InputStream in = cr.openInputStream(docUri)) {
+                    if (in == null) {
+                        throw new IllegalStateException("Tidak dapat membaca berkas cadangan.");
+                    }
+                    byte[] chunk = new byte[8192];
+                    int read;
+                    int total = 0;
+                    while ((read = in.read(chunk)) != -1) {
+                        total += read;
+                        if (total > MAX_BACKUP_READ_BYTES) {
+                            throw new IllegalStateException("Ukuran berkas cadangan melebihi batas 15 MB.");
+                        }
+                        buffer.write(chunk, 0, read);
+                    }
+                }
+
+                String jsonText = buffer.toString(StandardCharsets.UTF_8.name());
+                JSObject res = new JSObject();
+                res.put("found", true);
+                res.put("fileName", latestDoc.displayName);
+                res.put("jsonContent", jsonText);
+                res.put("modifiedMs", latestDoc.lastModified);
+                call.resolve(res);
+            } catch (Exception ex) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                res.put("error", "Gagal membaca cadangan dari folder: " + ex.getMessage());
+                call.resolve(res);
+            }
+        });
     }
 }
