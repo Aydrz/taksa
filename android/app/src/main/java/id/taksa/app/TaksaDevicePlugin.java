@@ -10,8 +10,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -26,19 +31,27 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Native Android device capabilities for Taksa (100% local, zero cloud push):
  * - BiometricPrompt fingerprint / face unlock
  * - Daily & H-1 local bill reminders via AlarmManager
- * - Android RecognizerIntent Indonesian speech-to-text fallback
- * - Android Home Screen App Shortcuts handoff
+ * - Native RECORD_AUDIO runtime permission popup + RecognizerIntent / SpeechRecognizer voice input
+ * - Android Home Screen App Shortcuts & AppWidget synchronization / pinning
  */
-@CapacitorPlugin(name = "TaksaDevice")
+@CapacitorPlugin(
+    name = "TaksaDevice",
+    permissions = {
+        @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+    }
+)
 public class TaksaDevicePlugin extends Plugin {
 
     static final String PREFS_NAME = "taksa_device_prefs";
@@ -53,8 +66,11 @@ public class TaksaDevicePlugin extends Plugin {
     private static final int REQ_ALARM_DAILY = 4101;
     private static final int REQ_ALARM_BILL_H1 = 4102;
     private static final String EVENT_SHORTCUT = "shortcutActionReceived";
+    private static final String EVENT_SPEECH_INTERIM = "speechInterim";
 
     private static volatile WeakReference<TaksaDevicePlugin> activeInstance = new WeakReference<>(null);
+    private SpeechRecognizer activeSpeechRecognizer = null;
+    private PluginCall activeSpeechCall = null;
 
     @Override
     public void load() {
@@ -65,6 +81,7 @@ public class TaksaDevicePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        cleanupDirectSpeechRecognizer();
         TaksaDevicePlugin current = activeInstance.get();
         if (current == this) {
             activeInstance = new WeakReference<>(null);
@@ -93,18 +110,26 @@ public class TaksaDevicePlugin extends Plugin {
             == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean hasMicrophonePermission() {
+        return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
     static void recordShortcutAction(Context context, String action) {
         if (action == null || action.trim().isEmpty()) return;
         String cleaned = action.trim();
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY_PENDING_SHORTCUT, cleaned).apply();
 
         TaksaDevicePlugin plugin = activeInstance.get();
-        if (plugin != null) {
+        if (plugin != null && plugin.hasListeners(EVENT_SHORTCUT)) {
+            prefs.edit().remove(KEY_PENDING_SHORTCUT).apply();
             JSObject payload = new JSObject();
             payload.put("action", cleaned);
             plugin.notifyListeners(EVENT_SHORTCUT, payload, false);
+            return;
         }
+
+        prefs.edit().putString(KEY_PENDING_SHORTCUT, cleaned).apply();
     }
 
     static void rescheduleAlarmsFromPrefs(Context context) {
@@ -314,6 +339,41 @@ public class TaksaDevicePlugin extends Plugin {
 
     @PluginMethod
     public void startSpeechInput(PluginCall call) {
+        if (!hasMicrophonePermission()) {
+            requestPermissionForAlias("microphone", call, "onMicrophonePermissionResult");
+            return;
+        }
+        launchSpeechRecognition(call);
+    }
+
+    @PermissionCallback
+    private void onMicrophonePermissionResult(PluginCall call) {
+        if (call == null) return;
+        if (!hasMicrophonePermission()) {
+            AppCompatActivity activity = getActivity();
+            boolean canAskAgain =
+                activity != null
+                    && ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.RECORD_AUDIO
+                    );
+            JSObject res = new JSObject();
+            res.put("transcript", "");
+            res.put("status", "permission-denied");
+            res.put("permanentlyDenied", !canAskAgain);
+            res.put(
+                "message",
+                canAskAgain
+                    ? "Izin mikrofon belum diberikan. Ketuk Suara lalu pilih Izinkan pada dialog Android."
+                    : "Izin mikrofon ditolak permanen. Aktifkan izin Mikrofon di Pengaturan Aplikasi Taksa."
+            );
+            call.resolve(res);
+            return;
+        }
+        launchSpeechRecognition(call);
+    }
+
+    private void launchSpeechRecognition(PluginCall call) {
         String prompt = call.getString("prompt", "Ucapkan catatan transaksi");
         String language = call.getString("language", "id-ID");
 
@@ -321,20 +381,179 @@ public class TaksaDevicePlugin extends Plugin {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
 
-        try {
-            startActivityForResult(call, intent, "onSpeechResult");
-        } catch (Exception ex) {
-            call.reject("Layanan suara Android tidak tersedia di perangkat ini.");
+        PackageManager pm = getContext().getPackageManager();
+        if (pm != null && intent.resolveActivity(pm) != null) {
+            try {
+                startActivityForResult(call, intent, "onSpeechResult");
+                return;
+            } catch (Exception ignored) {
+                // Fall through to direct SpeechRecognizer service below.
+            }
         }
+
+        startDirectSpeechRecognizer(call, language);
+    }
+
+    private void startDirectSpeechRecognizer(PluginCall call, String language) {
+        AppCompatActivity activity = getActivity();
+        Context ctx = getContext();
+        if (activity == null || !SpeechRecognizer.isRecognitionAvailable(ctx)) {
+            JSObject res = new JSObject();
+            res.put("transcript", "");
+            res.put("status", "unavailable");
+            res.put(
+                "message",
+                "Layanan pengenal suara Android (Google Speech Services) belum aktif di perangkat ini."
+            );
+            call.resolve(res);
+            return;
+        }
+
+        activity.runOnUiThread(() -> {
+            cleanupDirectSpeechRecognizer();
+            AtomicBoolean settled = new AtomicBoolean(false);
+            activeSpeechCall = call;
+            SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+            activeSpeechRecognizer = recognizer;
+
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    if (settled.get() || partialResults == null) return;
+                    ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (list != null && !list.isEmpty() && list.get(0) != null) {
+                        JSObject payload = new JSObject();
+                        payload.put("transcript", list.get(0).trim());
+                        notifyListeners(EVENT_SPEECH_INTERIM, payload, false);
+                    }
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    if (!settled.compareAndSet(false, true)) return;
+                    String transcript = "";
+                    if (results != null) {
+                        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (list != null && !list.isEmpty() && list.get(0) != null) {
+                            transcript = list.get(0).trim();
+                        }
+                    }
+                    cleanupDirectSpeechRecognizer();
+                    JSObject res = new JSObject();
+                    res.put("transcript", transcript);
+                    res.put("status", transcript.isEmpty() ? "no-speech" : "ok");
+                    if (transcript.isEmpty()) {
+                        res.put("message", "Suara belum terdengar. Coba ucapkan lebih dekat ke mikrofon.");
+                    }
+                    call.resolve(res);
+                }
+
+                @Override
+                public void onError(int error) {
+                    if (!settled.compareAndSet(false, true)) return;
+                    cleanupDirectSpeechRecognizer();
+                    JSObject res = new JSObject();
+                    res.put("transcript", "");
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        res.put("status", "permission-denied");
+                        res.put("message", "Izin mikrofon belum aktif untuk Taksa.");
+                    } else if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        res.put("status", "no-speech");
+                        res.put("message", "Suara belum tertangkap. Coba ucapkan lebih jelas ke mikrofon.");
+                    } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
+                        res.put("status", "error");
+                        res.put("message", "Pengenal suara butuh koneksi atau paket bahasa Indonesia offline di HP.");
+                    } else if (error == SpeechRecognizer.ERROR_CLIENT) {
+                        res.put("status", "cancelled");
+                    } else {
+                        res.put("status", "error");
+                        res.put("message", "Gagal merekam suara di perangkat ini. Coba lagi sebentar.");
+                    }
+                    call.resolve(res);
+                }
+            });
+
+            Intent listenIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+            listenIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
+            listenIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            listenIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            listenIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+
+            try {
+                recognizer.startListening(listenIntent);
+            } catch (Exception ex) {
+                if (settled.compareAndSet(false, true)) {
+                    cleanupDirectSpeechRecognizer();
+                    JSObject res = new JSObject();
+                    res.put("transcript", "");
+                    res.put("status", "error");
+                    res.put("message", "Gagal memulai mikrofon Android: " + ex.getMessage());
+                    call.resolve(res);
+                }
+            }
+        });
+    }
+
+    private void cleanupDirectSpeechRecognizer() {
+        SpeechRecognizer sr = activeSpeechRecognizer;
+        activeSpeechRecognizer = null;
+        activeSpeechCall = null;
+        if (sr != null) {
+            try {
+                sr.cancel();
+                sr.destroy();
+            } catch (Exception ignored) {
+                // Ignore teardown exceptions.
+            }
+        }
+    }
+
+    @PluginMethod
+    public void stopSpeechInput(PluginCall call) {
+        AppCompatActivity activity = getActivity();
+        PluginCall pendingCall = activeSpeechCall;
+        if (activity != null) {
+            activity.runOnUiThread(() -> {
+                cleanupDirectSpeechRecognizer();
+                if (pendingCall != null) {
+                    JSObject cancelled = new JSObject();
+                    cancelled.put("transcript", "");
+                    cancelled.put("status", "cancelled");
+                    pendingCall.resolve(cancelled);
+                }
+            });
+        } else {
+            cleanupDirectSpeechRecognizer();
+        }
+        JSObject res = new JSObject();
+        res.put("stopped", true);
+        call.resolve(res);
     }
 
     @ActivityCallback
     private void onSpeechResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
+        if (result == null || result.getResultCode() == Activity.RESULT_CANCELED) {
+            JSObject res = new JSObject();
+            res.put("transcript", "");
+            res.put("status", "cancelled");
+            call.resolve(res);
+            return;
+        }
         String transcript = "";
-        if (result != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
             ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (matches != null && !matches.isEmpty() && matches.get(0) != null) {
                 transcript = matches.get(0).trim();
@@ -342,6 +561,72 @@ public class TaksaDevicePlugin extends Plugin {
         }
         JSObject res = new JSObject();
         res.put("transcript", transcript);
+        res.put("status", transcript.isEmpty() ? "no-speech" : "ok");
+        if (transcript.isEmpty()) {
+            res.put("message", "Suara belum tertangkap. Coba ucapkan lebih jelas ke mikrofon.");
+        }
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", ctx.getPackageName(), null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            JSObject res = new JSObject();
+            res.put("opened", true);
+            call.resolve(res);
+        } catch (Exception ex) {
+            JSObject res = new JSObject();
+            res.put("opened", false);
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void updateWidgetData(PluginCall call) {
+        String bookName = call.getString("bookName", "Buku Pribadi");
+        String cycleLabel = call.getString("cycleLabel", "Bulan ini");
+        String balanceText = call.getString("balanceText", "Rp 0");
+        String maskedBalanceText = call.getString("maskedBalanceText", "Rp \u2022\u2022\u2022\u2022\u2022\u2022");
+        String incomeText = call.getString("incomeText", "Rp 0");
+        String expenseText = call.getString("expenseText", "Rp 0");
+        String dailySafeText = call.getString("dailySafeText", "");
+        boolean privacyMasked = Boolean.TRUE.equals(call.getBoolean("privacyMasked", false));
+
+        TaksaWidgetStore.saveSnapshot(
+            getContext(),
+            bookName,
+            cycleLabel,
+            balanceText,
+            maskedBalanceText,
+            incomeText,
+            expenseText,
+            dailySafeText,
+            privacyMasked
+        );
+
+        JSObject res = new JSObject();
+        res.put("updated", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void getWidgetPinSupport(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("supported", TaksaWidgetStore.isPinWidgetSupported(getContext()));
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestPinWidget(PluginCall call) {
+        String kind = call.getString("kind", "summary");
+        boolean requested = TaksaWidgetStore.requestPinWidget(getContext(), kind);
+        JSObject res = new JSObject();
+        res.put("requested", requested);
         call.resolve(res);
     }
 

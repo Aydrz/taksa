@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_quickbar_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_taksa_widget_card"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:id="@+id/btn_quickbar_open"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_widget_taksa_mark" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_quickbar_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Taksa"
+                android:textColor="@color/taksa_widget_ink"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_quickbar_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:text="Catat Cepat"
+                android:textColor="@color/taksa_widget_muted"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/btn_quickbar_expense"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_taksa_widget_primary_tile"
+        android:contentDescription="Catat transaksi"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_plus" />
+
+    <ImageButton
+        android:id="@+id/btn_quickbar_voice"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_taksa_widget_tile"
+        android:contentDescription="Catat suara"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_mic" />
+
+    <ImageButton
+        android:id="@+id/btn_quickbar_scan"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_taksa_widget_tile"
+        android:contentDescription="Scan struk"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_scan" />
+
+    <ImageButton
+        android:id="@+id/btn_quickbar_transfer"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:background="@drawable/bg_taksa_widget_tile"
+        android:contentDescription="Transfer dompet"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_transfer" />
+</LinearLayout>

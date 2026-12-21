@@ -10,4 +10,8 @@
     <string name="shortcut_scan_receipt_long">Pindai struk belanja</string>
     <string name="shortcut_transfer_short">Transfer</string>
     <string name="shortcut_transfer_long">Transfer antar dompet</string>
+    <string name="widget_summary_label">Taksa - Saldo &amp; Catat Cepat</string>
+    <string name="widget_summary_desc">Ringkasan saldo tersedia, arus kas bulan ini, dan pintasan catat cepat</string>
+    <string name="widget_quickbar_label">Taksa - Pintasan Cepat</string>
+    <string name="widget_quickbar_desc">Bilah ringkas untuk catat pengeluaran, suara, scan struk, dan transfer</string>
 </resources>

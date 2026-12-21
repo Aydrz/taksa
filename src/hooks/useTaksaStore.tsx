@@ -9,7 +9,11 @@ import {
   type ReactNode,
 } from 'react';
 import { currentMonthLocal, currentTimeLocal, todayIsoLocal } from '../data/defaultSeeds';
-import { resolveActiveCycleMonth } from '../data/balanceEngine';
+import {
+  computeDailySafeSpend,
+  computeMonthlySummary,
+  resolveActiveCycleMonth,
+} from '../data/balanceEngine';
 import { financeRepository } from '../data/indexedDbRepository';
 import {
   addQuickPreset,
@@ -32,6 +36,7 @@ import {
   drainAndroidShortcutAction,
   registerAndroidShortcutListener,
   syncNativeLocalReminders,
+  syncNativeWidgetSnapshot,
   type TaksaShortcutAction,
 } from '../utils/nativeDeviceBridge';
 import {
@@ -107,12 +112,15 @@ interface TaksaContextValue {
   quickAddOpen: boolean;
   quickAddMode: 'expense' | 'income' | 'transfer';
   quickAddInitialTab: 'form' | 'chat';
+  quickAddAutoVoice: boolean;
   editingTransaction: Transaction | null;
   openQuickAdd: (
     mode?: 'expense' | 'income' | 'transfer',
     editTx?: Transaction | null,
     initialTab?: 'form' | 'chat',
+    autoVoice?: boolean,
   ) => void;
+  consumeQuickAddAutoVoice: () => void;
   closeQuickAdd: () => void;
   pendingCaptures: PendingCaptureItem[];
   pendingReviewOpen: boolean;
@@ -234,6 +242,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddMode, setQuickAddMode] = useState<'expense' | 'income' | 'transfer'>('expense');
   const [quickAddInitialTab, setQuickAddInitialTab] = useState<'form' | 'chat'>('form');
+  const [quickAddAutoVoice, setQuickAddAutoVoice] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [allPendingCaptures, setAllPendingCaptures] = useState<PendingCaptureItem[]>([]);
   const [pendingReviewOpen, setPendingReviewOpen] = useState(false);
@@ -315,13 +324,31 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     setAllQuickPresets(ensuredPresets);
 
     const activeBookObj = bookList.find((b) => b.id === bookId) ?? bookList[0];
+    const activeCycleDay = activeBookObj?.cycleStartDay ?? 1;
+    const activeCycleMonth = resolveActiveCycleMonth(today, activeCycleDay);
     if (
       activeBookObj &&
-      syncedCycleBookRef.current !== `${activeBookObj.id}:${activeBookObj.cycleStartDay ?? 1}`
+      syncedCycleBookRef.current !== `${activeBookObj.id}:${activeCycleDay}`
     ) {
-      syncedCycleBookRef.current = `${activeBookObj.id}:${activeBookObj.cycleStartDay ?? 1}`;
-      setSelectedMonth(resolveActiveCycleMonth(today, activeBookObj.cycleStartDay ?? 1));
+      syncedCycleBookRef.current = `${activeBookObj.id}:${activeCycleDay}`;
+      setSelectedMonth(activeCycleMonth);
     }
+
+    // Keep Android Home Screen Widgets synchronized with live active book balance & monthly cashflow
+    const activeWalletsForWidget = walletList.filter((w) => !w.isArchived);
+    const totalBalance = activeWalletsForWidget.reduce((sum, w) => sum + w.currentBalance, 0);
+    const monthlySummary = computeMonthlySummary(txList, bookId, activeCycleMonth, activeCycleDay);
+    const dailySafe = computeDailySafeSpend(txList, budgetList, bookId, today, activeCycleDay);
+    void syncNativeWidgetSnapshot({
+      bookName: activeBookObj?.name ?? 'Pribadi',
+      cycleLabel: dailySafe.cycle.label,
+      currency: activeBookObj?.currency ?? 'IDR',
+      totalBalance,
+      monthlyIncome: monthlySummary.income,
+      monthlyExpense: monthlySummary.expense,
+      dailySafeRemaining: dailySafe.todayRemaining,
+      privacyMasked: Boolean(loadedSettings.privacyBlur),
+    });
 
     // Keep native Android local reminders synchronized with latest transaction date & active bills
     const latestTxDate =
@@ -464,17 +491,24 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       mode: 'expense' | 'income' | 'transfer' = 'expense',
       editTx: Transaction | null = null,
       initialTab: 'form' | 'chat' = 'form',
+      autoVoice = false,
     ) => {
       setEditingTransaction(editTx);
       setQuickAddMode(editTx ? editTx.type : mode);
       setQuickAddInitialTab(editTx ? 'form' : initialTab);
+      setQuickAddAutoVoice(!editTx && initialTab === 'chat' && autoVoice);
       setQuickAddOpen(true);
     },
     [],
   );
 
+  const consumeQuickAddAutoVoice = useCallback(() => {
+    setQuickAddAutoVoice(false);
+  }, []);
+
   const closeQuickAdd = useCallback(() => {
     setQuickAddOpen(false);
+    setQuickAddAutoVoice(false);
     setEditingTransaction(null);
   }, []);
 
@@ -662,11 +696,17 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     if (loading || isLocked) return;
     const handleShortcut = (action: TaksaShortcutAction) => {
       if (action === 'quick-chat') {
-        openQuickAdd('expense', null, 'chat');
+        openQuickAdd('expense', null, 'chat', false);
+      } else if (action === 'quick-voice') {
+        openQuickAdd('expense', null, 'chat', true);
+      } else if (action === 'expense') {
+        openQuickAdd('expense', null, 'form', false);
+      } else if (action === 'income') {
+        openQuickAdd('income', null, 'form', false);
       } else if (action === 'scan-receipt') {
         setReceiptScanOpen(true);
       } else if (action === 'transfer') {
-        openQuickAdd('transfer', null, 'form');
+        openQuickAdd('transfer', null, 'form', false);
       }
     };
 
@@ -793,7 +833,24 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     if (!settings) return;
     const updated = await financeRepository.updateSettings({ privacyBlur: !settings.privacyBlur });
     setSettings(updated);
-  }, [settings]);
+    const bookId = activeBook?.id ?? updated.activeBookId;
+    const cycleDay = activeBook?.cycleStartDay ?? 1;
+    const today = todayIsoLocal();
+    const cycleMonth = resolveActiveCycleMonth(today, cycleDay);
+    const totalBalance = wallets.reduce((sum, w) => sum + w.currentBalance, 0);
+    const monthlySummary = computeMonthlySummary(transactions, bookId, cycleMonth, cycleDay);
+    const dailySafe = computeDailySafeSpend(transactions, budgets, bookId, today, cycleDay);
+    void syncNativeWidgetSnapshot({
+      bookName: activeBook?.name ?? 'Pribadi',
+      cycleLabel: dailySafe.cycle.label,
+      currency: activeBook?.currency ?? 'IDR',
+      totalBalance,
+      monthlyIncome: monthlySummary.income,
+      monthlyExpense: monthlySummary.expense,
+      dailySafeRemaining: dailySafe.todayRemaining,
+      privacyMasked: Boolean(updated.privacyBlur),
+    });
+  }, [activeBook, budgets, settings, transactions, wallets]);
 
   const completeOnboarding = useCallback(
     async (bookName?: string, initialWalletBalance?: number) => {
@@ -1111,8 +1168,10 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       quickAddOpen,
       quickAddMode,
       quickAddInitialTab,
+      quickAddAutoVoice,
       editingTransaction,
       openQuickAdd,
+      consumeQuickAddAutoVoice,
       closeQuickAdd,
       pendingCaptures,
       pendingReviewOpen,
@@ -1192,8 +1251,10 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       quickAddOpen,
       quickAddMode,
       quickAddInitialTab,
+      quickAddAutoVoice,
       editingTransaction,
       openQuickAdd,
+      consumeQuickAddAutoVoice,
       closeQuickAdd,
       pendingCaptures,
       pendingReviewOpen,

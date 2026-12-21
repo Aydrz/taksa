@@ -1,5 +1,10 @@
 import { isNativeAndroid } from './nativeAndroid';
-import { startNativeAndroidSpeech } from './nativeDeviceBridge';
+import {
+  openNativeAppSettings,
+  registerNativeSpeechInterimListener,
+  startNativeAndroidSpeech,
+  stopNativeAndroidSpeech,
+} from './nativeDeviceBridge';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -254,6 +259,56 @@ export interface VoiceSessionCallbacks {
 export function startVoiceLedgerSession(
   callbacks: VoiceSessionCallbacks,
 ): VoiceSessionHandle {
+  // Always prioritize native Android runtime RECORD_AUDIO permission dialog + Android speech services
+  // before Web Speech API, because Android WebView exposes broken/permissionless webkitSpeechRecognition.
+  if (isNativeAndroid()) {
+    let cancelled = false;
+    const unsubInterim = registerNativeSpeechInterimListener((partial) => {
+      if (cancelled) return;
+      callbacks.onInterim?.(normalizeSpokenIndonesianFinanceText(partial));
+    });
+
+    void startNativeAndroidSpeech()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.status === 'ok' && res.transcript) {
+          callbacks.onFinal(
+            normalizeSpokenIndonesianFinanceText(res.transcript),
+            res.transcript,
+          );
+          return;
+        }
+        if (res.status === 'cancelled') {
+          return;
+        }
+        if (res.status === 'permission-denied') {
+          callbacks.onError(
+            res.message ||
+              'Izin mikrofon belum aktif. Pilih Izinkan pada dialog Android untuk mencatat dengan suara.',
+          );
+          if (res.permanentlyDenied) {
+            void openNativeAppSettings();
+          }
+          return;
+        }
+        callbacks.onError(
+          res.message || 'Suara belum tertangkap. Coba ucapkan lebih jelas ke mikrofon.',
+        );
+      })
+      .finally(() => {
+        unsubInterim();
+        if (!cancelled) callbacks.onEnd?.();
+      });
+
+    return {
+      stop: () => {
+        cancelled = true;
+        unsubInterim();
+        void stopNativeAndroidSpeech();
+      },
+    };
+  }
+
   const Ctor = getWebSpeechCtor();
 
   if (Ctor) {
@@ -324,30 +379,8 @@ export function startVoiceLedgerSession(
         },
       };
     } catch {
-      // Fall through to native Android speech if Web Speech constructor throws.
+      // Fall through to unsupported message.
     }
-  }
-
-  if (isNativeAndroid()) {
-    let cancelled = false;
-    void startNativeAndroidSpeech()
-      .then((raw) => {
-        if (cancelled) return;
-        if (raw) {
-          callbacks.onFinal(normalizeSpokenIndonesianFinanceText(raw), raw);
-        } else {
-          callbacks.onError('Tidak ada suara yang terekam.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) callbacks.onEnd?.();
-      });
-
-    return {
-      stop: () => {
-        cancelled = true;
-      },
-    };
   }
 
   callbacks.onError('Browser ini belum mendukung input suara. Gunakan Chrome atau aplikasi Android Taksa.');

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="@color/taksa_widget_mark_ink"
+        android:pathData="M24,32 H136 L84,84 H24 Z" />
+    <path
+        android:fillColor="@color/taksa_widget_primary"
+        android:pathData="M172,32 H232 V84 H120 Z" />
+    <path
+        android:fillColor="@color/taksa_widget_mark_ink"
+        android:pathData="M102,110 H154 V224 H102 Z" />
+</vector>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="taksa_widget_bg">#0F0F13</color>
+    <color name="taksa_widget_surface">#18181D</color>
+    <color name="taksa_widget_border">#26262D</color>
+    <color name="taksa_widget_ink">#F5F5F7</color>
+    <color name="taksa_widget_muted">#9898A2</color>
+    <color name="taksa_widget_primary">#8538FD</color>
+    <color name="taksa_widget_on_primary">#FFFFFF</color>
+    <color name="taksa_widget_income">#39D98A</color>
+    <color name="taksa_widget_expense">#FF7066</color>
+    <color name="taksa_widget_mark_ink">#FFFFFF</color>
+</resources>

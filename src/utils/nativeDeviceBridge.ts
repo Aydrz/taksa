@@ -1,4 +1,5 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { formatMoney } from './format';
 import { isNativeAndroid } from './nativeAndroid';
 
 export interface BiometricStatus {
@@ -22,6 +23,66 @@ export interface LocalReminderScheduleInput {
   upcomingBills: LocalReminderBillInput[];
 }
 
+export type NativeSpeechStatus =
+  | 'ok'
+  | 'cancelled'
+  | 'permission-denied'
+  | 'no-speech'
+  | 'unavailable'
+  | 'error';
+
+export interface NativeSpeechResult {
+  status: NativeSpeechStatus;
+  transcript: string;
+  permanentlyDenied?: boolean;
+  message?: string;
+}
+
+export interface WidgetSnapshotInput {
+  bookName: string;
+  cycleLabel: string;
+  currency: string;
+  totalBalance: number;
+  monthlyIncome: number;
+  monthlyExpense: number;
+  dailySafeRemaining: number | null;
+  privacyMasked: boolean;
+}
+
+export interface WidgetSnapshotPayload {
+  bookName: string;
+  cycleLabel: string;
+  balanceText: string;
+  maskedBalanceText: string;
+  incomeText: string;
+  expenseText: string;
+  dailySafeText: string;
+  privacyMasked: boolean;
+}
+
+export type AndroidWidgetKind = 'summary' | 'quickbar';
+
+export type TaksaShortcutAction =
+  | 'quick-chat'
+  | 'quick-voice'
+  | 'scan-receipt'
+  | 'transfer'
+  | 'expense'
+  | 'income';
+
+const VALID_SHORTCUT_ACTIONS = new Set<TaksaShortcutAction>([
+  'quick-chat',
+  'quick-voice',
+  'scan-receipt',
+  'transfer',
+  'expense',
+  'income',
+]);
+
+function isShortcutAction(val: string | null | undefined): val is TaksaShortcutAction {
+  return typeof val === 'string' && VALID_SHORTCUT_ACTIONS.has(val as TaksaShortcutAction);
+}
+
 interface TaksaDevicePluginContract {
   getBiometricStatus(): Promise<{ available: boolean; label?: string }>;
   authenticateBiometric(options: {
@@ -32,17 +93,87 @@ interface TaksaDevicePluginContract {
   scheduleLocalReminders(
     options: LocalReminderScheduleInput,
   ): Promise<{ scheduled: boolean; permissionGranted: boolean }>;
-  startSpeechInput(options: { prompt?: string; language?: string }): Promise<{ transcript: string }>;
+  startSpeechInput(options: {
+    prompt?: string;
+    language?: string;
+  }): Promise<{
+    transcript?: string;
+    status?: NativeSpeechStatus;
+    permanentlyDenied?: boolean;
+    message?: string;
+  }>;
+  stopSpeechInput(): Promise<{ stopped: boolean }>;
+  openAppSettings(): Promise<{ opened: boolean }>;
+  updateWidgetData(options: WidgetSnapshotPayload): Promise<{ updated: boolean }>;
+  getWidgetPinSupport(): Promise<{ supported: boolean }>;
+  requestPinWidget(options: { kind: AndroidWidgetKind }): Promise<{ requested: boolean }>;
   drainPendingShortcutAction(): Promise<{ action: string | null }>;
   addListener(
     eventName: 'shortcutActionReceived',
     listenerFunc: (payload: { action: string }) => void,
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'speechInterim',
+    listenerFunc: (payload: { transcript: string }) => void,
+  ): Promise<PluginListenerHandle>;
 }
 
 const TaksaDevice = registerPlugin<TaksaDevicePluginContract>('TaksaDevice');
 
-export type TaksaShortcutAction = 'quick-chat' | 'scan-receipt' | 'transfer';
+export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshotPayload {
+  const currency = input.currency || 'IDR';
+  const cleanBook = input.bookName.trim() || 'Pribadi';
+  const bookLabel = /^buku\s+/i.test(cleanBook) ? cleanBook : `Buku ${cleanBook}`;
+  const maskedBalanceText = formatMoney(0, currency, { masked: true });
+  const dailySafeText =
+    input.dailySafeRemaining !== null
+      ? input.dailySafeRemaining >= 0
+        ? `Aman ${formatMoney(input.dailySafeRemaining, currency, { compact: true })}/hr`
+        : `Lewat ${formatMoney(Math.abs(input.dailySafeRemaining), currency, { compact: true })}`
+      : '';
+
+  return {
+    bookName: bookLabel,
+    cycleLabel: input.cycleLabel.trim() || 'Bulan ini',
+    balanceText: formatMoney(input.totalBalance, currency),
+    maskedBalanceText,
+    incomeText: formatMoney(input.monthlyIncome, currency, { compact: true }),
+    expenseText: formatMoney(input.monthlyExpense, currency, { compact: true }),
+    dailySafeText,
+    privacyMasked: Boolean(input.privacyMasked),
+  };
+}
+
+export async function syncNativeWidgetSnapshot(input: WidgetSnapshotInput): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const payload = buildWidgetSnapshot(input);
+    const res = await TaksaDevice.updateWidgetData(payload);
+    return Boolean(res.updated);
+  } catch {
+    return false;
+  }
+}
+
+export async function getNativeWidgetPinSupport(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await TaksaDevice.getWidgetPinSupport();
+    return Boolean(res.supported);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestPinAndroidWidget(kind: AndroidWidgetKind): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await TaksaDevice.requestPinWidget({ kind });
+    return Boolean(res.requested);
+  } catch {
+    return false;
+  }
+}
 
 export async function getNativeBiometricStatus(): Promise<BiometricStatus> {
   if (!isNativeAndroid()) {
@@ -127,15 +258,80 @@ export async function syncNativeLocalReminders(
 
 export async function startNativeAndroidSpeech(
   prompt = 'Ucapkan transaksi, misal bensin 30 ribu gopay',
-): Promise<string | null> {
-  if (!isNativeAndroid()) return null;
+): Promise<NativeSpeechResult> {
+  if (!isNativeAndroid()) {
+    return {
+      status: 'unavailable',
+      transcript: '',
+      message: 'Layanan suara bawaan hanya tersedia di aplikasi Android Taksa.',
+    };
+  }
   try {
     const res = await TaksaDevice.startSpeechInput({ prompt, language: 'id-ID' });
-    return typeof res.transcript === 'string' && res.transcript.trim().length > 0
-      ? res.transcript.trim()
-      : null;
+    const transcript = typeof res.transcript === 'string' ? res.transcript.trim() : '';
+    const status: NativeSpeechStatus =
+      res.status ?? (transcript.length > 0 ? 'ok' : 'no-speech');
+    return {
+      status,
+      transcript,
+      permanentlyDenied: Boolean(res.permanentlyDenied),
+      message: res.message,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      transcript: '',
+      message:
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal membuka layanan suara Android.',
+    };
+  }
+}
+
+export async function stopNativeAndroidSpeech(): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await TaksaDevice.stopSpeechInput();
   } catch {
-    return null;
+    // Ignore stop errors when no recognizer is active.
+  }
+}
+
+export function registerNativeSpeechInterimListener(
+  onInterim: (transcript: string) => void,
+): () => void {
+  if (!isNativeAndroid()) return () => {};
+  let active = true;
+  let handle: PluginListenerHandle | null = null;
+
+  void TaksaDevice.addListener('speechInterim', (payload) => {
+    if (!active) return;
+    if (typeof payload.transcript === 'string' && payload.transcript.trim()) {
+      onInterim(payload.transcript.trim());
+    }
+  })
+    .then((h) => {
+      if (active) handle = h;
+      else void h.remove();
+    })
+    .catch(() => {});
+
+  return () => {
+    active = false;
+    if (handle) {
+      void handle.remove();
+    }
+  };
+}
+
+export async function openNativeAppSettings(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await TaksaDevice.openAppSettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
   }
 }
 
@@ -143,14 +339,7 @@ export async function drainAndroidShortcutAction(): Promise<TaksaShortcutAction 
   if (!isNativeAndroid()) return null;
   try {
     const res = await TaksaDevice.drainPendingShortcutAction();
-    if (
-      res.action === 'quick-chat' ||
-      res.action === 'scan-receipt' ||
-      res.action === 'transfer'
-    ) {
-      return res.action;
-    }
-    return null;
+    return isShortcutAction(res.action) ? res.action : null;
   } catch {
     return null;
   }
@@ -165,11 +354,7 @@ export function registerAndroidShortcutListener(
 
   void TaksaDevice.addListener('shortcutActionReceived', (payload) => {
     if (!active) return;
-    if (
-      payload.action === 'quick-chat' ||
-      payload.action === 'scan-receipt' ||
-      payload.action === 'transfer'
-    ) {
+    if (isShortcutAction(payload.action)) {
       onAction(payload.action);
     }
   })

@@ -55,7 +55,9 @@ export function QuickAddSheet() {
     quickAddOpen,
     quickAddMode,
     quickAddInitialTab,
+    quickAddAutoVoice,
     editingTransaction,
+    consumeQuickAddAutoVoice,
     closeQuickAdd,
     wallets,
     categories,
@@ -182,6 +184,40 @@ export function QuickAddSheet() {
       setFormError('Cantumkan nominal, misal "kopi 18rb" atau "gaji masuk 8,5jt".');
     }
   };
+
+  const startVoiceCapture = () => {
+    setFormError(null);
+    setVoiceListening(true);
+    voiceRef.current = startVoiceLedgerSession({
+      onInterim: (text) => setChatText(text),
+      onFinal: (normalized) => {
+        setChatText(normalized);
+        runChatParse(normalized);
+        setVoiceListening(false);
+        voiceRef.current = null;
+      },
+      onError: (msg) => {
+        setFormError(msg);
+        setVoiceListening(false);
+        voiceRef.current = null;
+      },
+      onEnd: () => {
+        setVoiceListening(false);
+        voiceRef.current = null;
+      },
+    });
+  };
+
+  useEffect(() => {
+    if (!quickAddOpen || !quickAddAutoVoice || editingTransaction) return;
+    consumeQuickAddAutoVoice();
+    setEntryTab('chat');
+    const timer = window.setTimeout(() => {
+      startVoiceCapture();
+    }, 180);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickAddOpen, quickAddAutoVoice, editingTransaction, consumeQuickAddAutoVoice]);
 
   const handleChatKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -403,26 +439,7 @@ export function QuickAddSheet() {
                     setVoiceListening(false);
                     return;
                   }
-                  setFormError(null);
-                  setVoiceListening(true);
-                  voiceRef.current = startVoiceLedgerSession({
-                    onInterim: (text) => setChatText(text),
-                    onFinal: (normalized) => {
-                      setChatText(normalized);
-                      runChatParse(normalized);
-                      setVoiceListening(false);
-                      voiceRef.current = null;
-                    },
-                    onError: (msg) => {
-                      setFormError(msg);
-                      setVoiceListening(false);
-                      voiceRef.current = null;
-                    },
-                    onEnd: () => {
-                      setVoiceListening(false);
-                      voiceRef.current = null;
-                    },
-                  });
+                  startVoiceCapture();
                 }}
                 className={`min-h-[32px] px-2.5 rounded-[10px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   voiceListening

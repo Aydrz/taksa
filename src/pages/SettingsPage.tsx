@@ -14,6 +14,7 @@ import {
   Plus,
   Printer,
   ShieldCheck,
+  SquaresFour,
   Tag,
   UploadSimple,
 } from '@phosphor-icons/react';
@@ -31,7 +32,10 @@ import { isNativeAndroid } from '../utils/nativeAndroid';
 import {
   authenticateWithNativeBiometric,
   getNativeBiometricStatus,
+  getNativeWidgetPinSupport,
   requestLocalReminderPermission,
+  requestPinAndroidWidget,
+  type AndroidWidgetKind,
   type BiometricStatus,
 } from '../utils/nativeDeviceBridge';
 import {
@@ -92,15 +96,40 @@ export function SettingsPage() {
   const [biometricStatus, setBiometricStatus] = useState<BiometricStatus | null>(null);
   const [togglingNotif, setTogglingNotif] = useState(false);
   const [togglingBio, setTogglingBio] = useState(false);
+  const [widgetPinSupported, setWidgetPinSupported] = useState(false);
+  const [pinningWidget, setPinningWidget] = useState<AndroidWidgetKind | null>(null);
   const nativeAndroid = isNativeAndroid();
 
   const refreshNotifStatus = useCallback(async () => {
     const bio = await getNativeBiometricStatus();
     setBiometricStatus(bio);
     if (!nativeAndroid) return;
-    const status = await getNativeNotifStatus();
+    const [status, pinOk] = await Promise.all([
+      getNativeNotifStatus(),
+      getNativeWidgetPinSupport(),
+    ]);
     setNotifStatus(status);
+    setWidgetPinSupported(pinOk);
   }, [nativeAndroid]);
+
+  const handlePinWidget = async (kind: AndroidWidgetKind) => {
+    if (!nativeAndroid || pinningWidget) return;
+    setPinningWidget(kind);
+    try {
+      const ok = await requestPinAndroidWidget(kind);
+      if (ok) {
+        notify(
+          kind === 'summary'
+            ? 'Konfirmasi penambahan Widget Saldo di layar utama HP.'
+            : 'Konfirmasi penambahan Widget Pintasan Cepat di layar utama HP.',
+        );
+      } else {
+        notify('Peluncur HP ini tidak mendukung pasang otomatis. Tekan tahan layar utama lalu pilih Widget > Taksa.');
+      }
+    } finally {
+      setPinningWidget(null);
+    }
+  };
 
   useEffect(() => {
     void refreshNotifStatus();
@@ -540,9 +569,9 @@ export function SettingsPage() {
         <div className="flex items-center gap-2.5">
           <Clock size={19} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
           <div>
-            <h2 className="text-sm font-semibold text-ink">Pengingat Lokal & Pintasan</h2>
+            <h2 className="text-sm font-semibold text-ink">Pengingat, Pintasan & Widget</h2>
             <p className="text-xs text-muted">
-              Notifikasi lokal tanpa server push jika hari ini belum ada catatan atau ada tagihan H-1.
+              Notifikasi lokal tanpa server push, pintasan ikon, dan widget layar beranda Android.
             </p>
           </div>
         </div>
@@ -613,6 +642,43 @@ export function SettingsPage() {
             />
           </button>
         </div>
+
+        {nativeAndroid ? (
+          <div className="flex flex-col gap-2.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3.5">
+            <div className="flex items-center gap-2">
+              <SquaresFour size={16} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-ink">Widget Layar Beranda Android</p>
+                <p className="text-[11px] text-muted">
+                  Tampilkan saldo aktif, tombol privasi, dan pintasan Catat, Suara, Struk, serta Transfer langsung di home screen.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={pinningWidget !== null}
+                onClick={() => void handlePinWidget('summary')}
+                className="min-h-[42px] px-3 rounded-xl bg-surface border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD] transition-colors disabled:opacity-55"
+              >
+                {pinningWidget === 'summary' ? 'Meminta...' : 'Widget Saldo (4x2)'}
+              </button>
+              <button
+                type="button"
+                disabled={pinningWidget !== null}
+                onClick={() => void handlePinWidget('quickbar')}
+                className="min-h-[42px] px-3 rounded-xl bg-surface border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD] transition-colors disabled:opacity-55"
+              >
+                {pinningWidget === 'quickbar' ? 'Meminta...' : 'Widget Cepat (4x1)'}
+              </button>
+            </div>
+            {!widgetPinSupported ? (
+              <p className="text-[11px] text-muted">
+                Bisa juga dipasang manual: tekan tahan layar utama HP, pilih Widget, lalu pilih Taksa.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <p className="text-[11px] text-muted px-0.5">
           Pintasan Android: tekan tahan ikon Taksa di layar utama HP untuk langsung membuka Catat Cepat, Scan Struk, atau Transfer.

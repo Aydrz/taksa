@@ -49,6 +49,31 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".TaksaSummaryWidgetProvider"
+            android:label="@string/widget_summary_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="id.taksa.app.ACTION_WIDGET_TOGGLE_PRIVACY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/taksa_summary_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".TaksaQuickBarWidgetProvider"
+            android:label="@string/widget_quickbar_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/taksa_quick_bar_widget_info" />
+        </receiver>
+
         <service
             android:name=".TaksaNotificationListener"
             android:label="Taksa Penangkap Mutasi Lokal"
@@ -70,6 +95,16 @@
         </provider>
     </application>
 
+    <!-- Package visibility for Android 11+ Speech Recognition services -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -77,5 +112,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

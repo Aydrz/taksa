@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M4,4L20,20M9.9,6.3C10.58,6.1 11.28,6 12,6C16.2,6 19.8,8.4 21.5,12C20.75,13.58 19.63,14.95 18.24,15.98M14.72,17.56C13.85,17.85 12.94,18 12,18C7.8,18 4.2,15.6 2.5,12C3.38,10.14 4.74,8.58 6.42,7.49"
+        android:strokeWidth="1.7"
+        android:strokeColor="@color/taksa_widget_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M16,4L20,8L16,12M4,8H20M8,20L4,16L8,12M20,16H4"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/taksa_widget_ink"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

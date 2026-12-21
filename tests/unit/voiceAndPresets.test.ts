@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaksaDB } from '../../src/data/db';
 import {
   addQuickPreset,
@@ -7,7 +7,12 @@ import {
   removeQuickPreset,
 } from '../../src/data/quickPresets';
 import { parseSmartEntryText } from '../../src/data/smartParser';
-import { normalizeSpokenIndonesianFinanceText } from '../../src/utils/voiceLedger';
+import * as nativeAndroid from '../../src/utils/nativeAndroid';
+import * as nativeDeviceBridge from '../../src/utils/nativeDeviceBridge';
+import {
+  normalizeSpokenIndonesianFinanceText,
+  startVoiceLedgerSession,
+} from '../../src/utils/voiceLedger';
 import type { Category, Wallet } from '../../src/types/finance';
 
 const dbs: TaksaDB[] = [];
@@ -162,5 +167,123 @@ describe('quickPresets IndexedDB seeding & CRUD', () => {
 
     const afterRemove = await removeQuickPreset(afterAdd[0].id, db);
     expect(afterRemove).toHaveLength(4);
+  });
+});
+
+describe('native Android voice priority & widget snapshot formatting', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses native Android speech bridge BEFORE Web Speech API on Android', async () => {
+    vi.spyOn(nativeAndroid, 'isNativeAndroid').mockReturnValue(true);
+    const nativeSpeechSpy = vi
+      .spyOn(nativeDeviceBridge, 'startNativeAndroidSpeech')
+      .mockResolvedValue({ status: 'ok', transcript: 'kopi 25 ribu gopay' });
+    vi.spyOn(nativeDeviceBridge, 'registerNativeSpeechInterimListener').mockReturnValue(() => {});
+
+    const webSpeechStart = vi.fn();
+    const g = globalThis as unknown as {
+      window?: { webkitSpeechRecognition?: unknown };
+    };
+    const prevWindow = g.window;
+    g.window = {
+      webkitSpeechRecognition: class {
+        start = webSpeechStart;
+        stop = vi.fn();
+        abort = vi.fn();
+      },
+    };
+
+    try {
+      const finals: string[] = [];
+      const errors: string[] = [];
+      await new Promise<void>((resolve) => {
+        startVoiceLedgerSession({
+          onFinal: (normalized) => finals.push(normalized),
+          onError: (msg) => errors.push(msg),
+          onEnd: () => resolve(),
+        });
+      });
+
+      expect(nativeSpeechSpy).toHaveBeenCalledTimes(1);
+      expect(webSpeechStart).not.toHaveBeenCalled();
+      expect(errors).toEqual([]);
+      expect(finals).toEqual(['kopi 25rb gopay']);
+    } finally {
+      g.window = prevWindow;
+    }
+  });
+
+  it('surfaces permission-denied message and stays silent when user cancels native speech', async () => {
+    vi.spyOn(nativeAndroid, 'isNativeAndroid').mockReturnValue(true);
+    vi.spyOn(nativeDeviceBridge, 'registerNativeSpeechInterimListener').mockReturnValue(() => {});
+
+    const deniedSpy = vi
+      .spyOn(nativeDeviceBridge, 'startNativeAndroidSpeech')
+      .mockResolvedValueOnce({
+        status: 'permission-denied',
+        transcript: '',
+        permanentlyDenied: false,
+        message: 'Izin mikrofon belum diberikan.',
+      })
+      .mockResolvedValueOnce({
+        status: 'cancelled',
+        transcript: '',
+      });
+
+    const deniedErrors: string[] = [];
+    await new Promise<void>((resolve) => {
+      startVoiceLedgerSession({
+        onFinal: () => {},
+        onError: (msg) => deniedErrors.push(msg),
+        onEnd: () => resolve(),
+      });
+    });
+    expect(deniedErrors).toEqual(['Izin mikrofon belum diberikan.']);
+
+    const cancelErrors: string[] = [];
+    await new Promise<void>((resolve) => {
+      startVoiceLedgerSession({
+        onFinal: () => {},
+        onError: (msg) => cancelErrors.push(msg),
+        onEnd: () => resolve(),
+      });
+    });
+    expect(cancelErrors).toEqual([]);
+    expect(deniedSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('builds consistent Android Home Screen Widget snapshots with optional daily safe spend', () => {
+    const snap = nativeDeviceBridge.buildWidgetSnapshot({
+      bookName: 'Pribadi',
+      cycleLabel: 'Des 2026',
+      currency: 'IDR',
+      totalBalance: 4_250_000,
+      monthlyIncome: 8_500_000,
+      monthlyExpense: 1_250_000,
+      dailySafeRemaining: 85_000,
+      privacyMasked: false,
+    });
+    expect(snap.bookName).toBe('Buku Pribadi');
+    expect(snap.cycleLabel).toBe('Des 2026');
+    expect(snap.balanceText).toContain('4.250.000');
+    expect(snap.maskedBalanceText).toContain('•');
+    expect(snap.dailySafeText).toContain('Aman');
+    expect(snap.privacyMasked).toBe(false);
+
+    const noBudgetSnap = nativeDeviceBridge.buildWidgetSnapshot({
+      bookName: 'Buku Usaha',
+      cycleLabel: 'Des 2026',
+      currency: 'IDR',
+      totalBalance: 900_000,
+      monthlyIncome: 0,
+      monthlyExpense: 100_000,
+      dailySafeRemaining: null,
+      privacyMasked: true,
+    });
+    expect(noBudgetSnap.bookName).toBe('Buku Usaha');
+    expect(noBudgetSnap.dailySafeText).toBe('');
+    expect(noBudgetSnap.privacyMasked).toBe(true);
   });
 });
