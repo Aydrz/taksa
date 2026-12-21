@@ -1,4 +1,5 @@
 import { Check, TrendUp, WifiHigh } from '@phosphor-icons/react';
+import { formatGoldGrams, GOLD_PURITY_LABEL, isGold24kWallet } from '../../data/goldValuation';
 import { resolveWalletProvider } from '../../data/walletProviders';
 import type { Wallet, WalletType } from '../../types/finance';
 import { ProviderLogo } from './ProviderLogo';
@@ -16,12 +17,19 @@ interface WalletCardVisualProps {
   wallet: Wallet;
   bookName?: string;
   index?: number;
+  masked?: boolean;
 }
 
-export function WalletCardVisual({ wallet, bookName = 'Pribadi', index = 0 }: WalletCardVisualProps) {
+export function WalletCardVisual({
+  wallet,
+  bookName = 'Pribadi',
+  index = 0,
+  masked = false,
+}: WalletCardVisualProps) {
   const provider = resolveWalletProvider(wallet);
   const digits = wallet.lastFour ? wallet.lastFour.padStart(4, '0') : String(index + 1).padStart(4, '0');
   const isInvestment = wallet.type === 'investment' || provider?.group === 'invest';
+  const isGold24k = isGold24kWallet(wallet);
 
   const cardBackground = provider
     ? provider.cardBackground
@@ -110,12 +118,18 @@ export function WalletCardVisual({ wallet, bookName = 'Pribadi', index = 0 }: Wa
           </span>
         )}
 
-        <p className="taksa-num text-sm sm:text-[15.5px] font-medium tracking-[0.18em] text-white/92 truncate">
-          {wallet.type === 'cash' && !wallet.lastFour
-            ? 'DOMPET TUNAI'
-            : isInvestment && !wallet.lastFour
-              ? 'PORTOFOLIO ASET'
-              : `•••• •••• •••• ${digits}`}
+        <p
+          className={`taksa-num text-sm sm:text-[15.5px] font-medium text-white/92 truncate ${
+            isGold24k ? 'tracking-[0.04em]' : 'tracking-[0.18em]'
+          }`}
+        >
+          {isGold24k
+            ? `${formatGoldGrams(wallet.goldGrams!, masked)} · ${GOLD_PURITY_LABEL}`
+            : wallet.type === 'cash' && !wallet.lastFour
+              ? 'DOMPET TUNAI'
+              : isInvestment && !wallet.lastFour
+                ? 'PORTOFOLIO ASET'
+                : `•••• •••• •••• ${digits}`}
         </p>
       </div>
 
@@ -137,7 +151,11 @@ export function WalletCardVisual({ wallet, bookName = 'Pribadi', index = 0 }: Wa
           </span>
         ) : (
           <span className="text-[10px] font-semibold tracking-[0.14em] text-white/85 uppercase">
-            {provider ? provider.networkLabel : WALLET_TYPE_LABEL[wallet.type]}
+            {isGold24k
+              ? 'EMAS 24K · 99,9%'
+              : provider
+                ? provider.networkLabel
+                : WALLET_TYPE_LABEL[wallet.type]}
           </span>
         )}
       </div>

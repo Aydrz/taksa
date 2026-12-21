@@ -3,15 +3,23 @@ import {
   CreditCard,
   GearSix,
   HandCoins,
+  ListChecks,
   PiggyBank,
   Repeat,
 } from '@phosphor-icons/react';
+import { computePlanCashflowSummary } from '../data/planService';
 import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useTaksa, type ActiveTab } from '../hooks/useTaksaStore';
+import { formatMoney } from '../utils/format';
 
 export function MorePage() {
-  const { setActiveTab, wallets, books, recurringRules, goals, debts, settings } = useTaksa();
+  const { setActiveTab, activeBook, wallets, books, recurringRules, goals, debts, spendingPlans, settings } =
+    useTaksa();
   const { updateAvailable, latestRelease, installed } = useAppUpdater();
+  const masked = Boolean(settings?.privacyBlur);
+  const currency = activeBook?.currency ?? 'IDR';
+  const activePlans = spendingPlans.filter((p) => p.status === 'active');
+  const planCashflow = computePlanCashflowSummary(spendingPlans, true);
 
   const items: Array<{
     tab: ActiveTab;
@@ -24,6 +32,15 @@ export function MorePage() {
       title: 'Dompet & Buku Kas',
       subtitle: `${wallets.length} dompet aktif · ${books.length} buku kas`,
       icon: <CreditCard size={20} weight="duotone" aria-hidden="true" />,
+    },
+    {
+      tab: 'plans',
+      title: 'Rencana Arus Kas',
+      subtitle:
+        activePlans.length > 0
+          ? `${activePlans.length} rencana aktif · Sisa ${formatMoney(planCashflow.projectedBalance, currency, { masked, compact: true, signed: planCashflow.projectedBalance !== 0 })}`
+          : 'Simulasi uang masuk & pengeluaran terencana',
+      icon: <ListChecks size={20} weight="duotone" aria-hidden="true" />,
     },
     {
       tab: 'recurring',

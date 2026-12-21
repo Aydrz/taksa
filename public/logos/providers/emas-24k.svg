@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#1A1405"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="#F0B90B" stroke-opacity="0.35" stroke-width="1.5"/>
+  <path d="M18 19.5C18 17.567 19.567 16 21.5 16H42.5C44.433 16 46 17.567 46 19.5V44.5C46 46.433 44.433 48 42.5 48H21.5C19.567 48 18 46.433 18 44.5V19.5Z" fill="url(#barBody)"/>
+  <path d="M21 21.5C21 20.119 22.119 19 23.5 19H40.5C41.881 19 43 20.119 43 21.5V42.5C43 43.881 41.881 45 40.5 45H23.5C22.119 45 21 43.881 21 42.5V21.5Z" fill="url(#barInner)" stroke="#FFF3C4" stroke-opacity="0.6" stroke-width="1.2"/>
+  <path d="M24 23H40" stroke="#FFF7D6" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.8"/>
+  <text x="32" y="34" text-anchor="middle" fill="#472E00" font-family="sans-serif" font-size="10.5" font-weight="800" letter-spacing="0.4">999</text>
+  <text x="32" y="42" text-anchor="middle" fill="#5C3D00" font-family="sans-serif" font-size="7.2" font-weight="700" letter-spacing="0.6">24K</text>
+  <defs>
+    <linearGradient id="barBody" x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FCE08B"/>
+      <stop offset="0.52" stop-color="#E5A910"/>
+      <stop offset="1" stop-color="#A67200"/>
+    </linearGradient>
+    <linearGradient id="barInner" x1="21" y1="19" x2="43" y2="45" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF0B8"/>
+      <stop offset="0.48" stop-color="#F2BF2B"/>
+      <stop offset="1" stop-color="#C98D04"/>
+    </linearGradient>
+  </defs>
+</svg>

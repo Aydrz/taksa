@@ -44,6 +44,8 @@ export interface CreateWalletInput {
   provider?: string;
   lastFour?: string;
   customLogoDataUrl?: string;
+  goldGrams?: number;
+  goldPurity?: '24k';
 }
 
 export interface CreateCategoryInput {
@@ -125,7 +127,7 @@ export interface FinanceRepository {
     patch: Partial<
       Pick<
         Wallet,
-        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'goldGrams' | 'goldPurity' | 'initialBalance' | 'isArchived'
       >
     >,
   ): Promise<Wallet>;

@@ -8,7 +8,7 @@ import {
 import { useAppUpdater } from '../../hooks/useAppUpdater';
 import { useTaksa, type ActiveTab } from '../../hooks/useTaksaStore';
 
-const MORE_SUB_TABS: ActiveTab[] = ['more', 'wallets', 'recurring', 'goals', 'debts', 'settings'];
+const MORE_SUB_TABS: ActiveTab[] = ['more', 'plans', 'wallets', 'recurring', 'goals', 'debts', 'settings'];
 
 export function FloatingBottomDock() {
   const { activeTab, setActiveTab, openQuickAdd } = useTaksa();

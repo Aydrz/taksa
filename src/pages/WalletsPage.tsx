@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
 } from 'react';
 import {
   Archive,
+  ArrowsClockwise,
   ArrowsLeftRight,
   ImageSquare,
   PencilSimple,
@@ -18,6 +20,22 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { BOOK_CURRENCY_OPTIONS, BOOK_ICON_OPTIONS } from '../data/bookOptions';
+import {
+  computeGold24kValueIdr,
+  formatGoldGrams,
+  GOLD_PURITY_24K,
+  GOLD_PURITY_LABEL,
+  isGold24kWallet,
+  parseGoldGramsInput,
+} from '../data/goldValuation';
+import {
+  fetchRealtimeMarkets,
+  formatClockHHMM,
+  formatMarketIdr,
+  readCachedMarketSnapshot,
+  readCachedMarketSnapshotSync,
+  type MarketSnapshot,
+} from '../data/marketService';
 import {
   detectWalletProviderFromName,
   getWalletProviderById,
@@ -84,6 +102,7 @@ export function WalletsPage() {
     updateWallet,
     deleteWallet,
     openQuickAdd,
+    notify,
   } = useTaksa();
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -112,7 +131,12 @@ export function WalletsPage() {
   const [logoError, setLogoError] = useState<string | null>(null);
   const [wBalance, setWBalance] = useState('');
   const [wColor, setWColor] = useState('#8538FD');
+  const [wGoldEnabled, setWGoldEnabled] = useState(false);
+  const [wGoldGrams, setWGoldGrams] = useState('');
   const [walletError, setWalletError] = useState<string | null>(null);
+  const [marketSnapshot, setMarketSnapshot] = useState<MarketSnapshot | null>(() =>
+    readCachedMarketSnapshotSync(),
+  );
   const [deletingWalletTarget, setDeletingWalletTarget] = useState<Wallet | null>(null);
   const [deleteWalletError, setDeleteWalletError] = useState<string | null>(null);
 
@@ -132,7 +156,41 @@ export function WalletsPage() {
   const saveBookAction = useAsyncAction();
   const deleteBookAction = useAsyncAction();
   const logoUploadAction = useAsyncAction({ minDurationMs: 120 });
+  const refreshSpotAction = useAsyncAction();
+  const syncGoldAction = useAsyncAction();
   const rowAction = useKeyedAsyncAction();
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const cached = await readCachedMarketSnapshot();
+      if (!active) return;
+      if (cached) {
+        setMarketSnapshot(cached);
+      }
+      const updatedMs = cached?.updatedAt ? new Date(cached.updatedAt).getTime() : 0;
+      const isStale = !cached?.quotes['xau-idr'] || Date.now() - updatedMs > 300_000;
+      if (isStale) {
+        try {
+          const fresh = await fetchRealtimeMarkets(cached);
+          if (active) setMarketSnapshot(fresh);
+        } catch {
+          // Offline-safe: keep cached gold spot rate without error banner.
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const liveGoldQuote = marketSnapshot?.quotes['xau-idr'] ?? null;
+  const liveGoldSpotIdr = liveGoldQuote?.priceIdr ?? 0;
+  const parsedFormGoldGrams = useMemo(() => parseGoldGramsInput(wGoldGrams), [wGoldGrams]);
+  const estimatedGoldFormIdr = useMemo(
+    () => computeGold24kValueIdr(parsedFormGoldGrams, liveGoldSpotIdr),
+    [liveGoldSpotIdr, parsedFormGoldGrams],
+  );
 
   const masked = Boolean(settings?.privacyBlur);
   const currency = activeBook?.currency ?? 'IDR';
@@ -173,11 +231,23 @@ export function WalletsPage() {
       provider: wProvider,
       lastFour: wLastFour || undefined,
       customLogoDataUrl: wCustomLogo,
+      goldGrams: wType === 'investment' && wGoldEnabled && parsedFormGoldGrams > 0 ? parsedFormGoldGrams : undefined,
+      goldPurity: wType === 'investment' && wGoldEnabled && parsedFormGoldGrams > 0 ? GOLD_PURITY_24K : undefined,
       isArchived: false,
       createdAt: '',
       updatedAt: '',
     }),
-    [activeBook?.id, wColor, wCustomLogo, wLastFour, wName, wProvider, wType],
+    [
+      activeBook?.id,
+      parsedFormGoldGrams,
+      wColor,
+      wCustomLogo,
+      wGoldEnabled,
+      wLastFour,
+      wName,
+      wProvider,
+      wType,
+    ],
   );
 
   const openNewWallet = () => {
@@ -193,12 +263,15 @@ export function WalletsPage() {
     setWalletError(null);
     setWBalance('');
     setWColor('#F15A23');
+    setWGoldEnabled(false);
+    setWGoldGrams('');
     setWalletSheetOpen(true);
   };
 
   const openEditWallet = (target: Wallet | null = activeWallet) => {
     if (!target) return;
     const resolved = resolveWalletProvider(target);
+    const hasGold = isGold24kWallet(target);
     setEditingWalletId(target.id);
     setWName(target.name);
     setWType(target.type);
@@ -211,6 +284,15 @@ export function WalletsPage() {
     setWalletError(null);
     setWBalance(target.initialBalance > 0 ? formatNumberInput(String(target.initialBalance)) : '0');
     setWColor(target.color);
+    setWGoldEnabled(hasGold || target.provider === 'emas24k');
+    setWGoldGrams(
+      hasGold
+        ? new Intl.NumberFormat('id-ID', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 4,
+          }).format(target.goldGrams!)
+        : '',
+    );
     setWalletSheetOpen(true);
   };
 
@@ -245,6 +327,11 @@ export function WalletsPage() {
     if (!spec) return;
     setWType(spec.defaultWalletType);
     setWColor(spec.accentColor);
+    if (providerId === 'emas24k') {
+      setWGoldEnabled(true);
+    } else if (spec.defaultWalletType !== 'investment') {
+      setWGoldEnabled(false);
+    }
     const currentTrim = wName.trim();
     const matchesOldPreset = WALLET_PROVIDERS.some((p) => p.name.toLowerCase() === currentTrim.toLowerCase());
     if (!currentTrim || matchesOldPreset) {
@@ -261,8 +348,70 @@ export function WalletsPage() {
         setWType(detected.defaultWalletType);
         setWColor(detected.accentColor);
         setProviderTab(detected.group);
+        if (detected.id === 'emas24k') {
+          setWGoldEnabled(true);
+        }
       }
     }
+  };
+
+  const handleGoldGramsChange = (raw: string) => {
+    setWGoldGrams(raw);
+    const grams = parseGoldGramsInput(raw);
+    if (grams > 0 && liveGoldSpotIdr > 0) {
+      const autoIdr = computeGold24kValueIdr(grams, liveGoldSpotIdr);
+      if (autoIdr > 0) {
+        setWBalance(formatNumberInput(String(autoIdr)));
+      }
+    }
+  };
+
+  const handleAddGoldChip = (deltaGrams: number) => {
+    const nextGrams = Math.round((parseGoldGramsInput(wGoldGrams) + deltaGrams) * 10_000) / 10_000;
+    const formatted = new Intl.NumberFormat('id-ID', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 4,
+    }).format(nextGrams);
+    handleGoldGramsChange(formatted);
+  };
+
+  const handleRefreshSpotInSheet = async () => {
+    if (refreshSpotAction.busy) return;
+    await refreshSpotAction.run(async () => {
+      try {
+        const fresh = await fetchRealtimeMarkets(marketSnapshot);
+        setMarketSnapshot(fresh);
+        const freshSpot = fresh.quotes['xau-idr']?.priceIdr ?? 0;
+        const grams = parseGoldGramsInput(wGoldGrams);
+        if (grams > 0 && freshSpot > 0) {
+          setWBalance(formatNumberInput(String(computeGold24kValueIdr(grams, freshSpot))));
+        }
+      } catch {
+        notify('Gagal memuat harga spot XAU/IDR. Periksa koneksi internet.');
+      }
+    });
+  };
+
+  const handleSyncActiveGoldSpot = async (wallet: Wallet) => {
+    if (!isGold24kWallet(wallet) || syncGoldAction.busy) return;
+    await syncGoldAction.run(async () => {
+      let spot = liveGoldSpotIdr;
+      try {
+        const fresh = await fetchRealtimeMarkets(marketSnapshot);
+        setMarketSnapshot(fresh);
+        spot = fresh.quotes['xau-idr']?.priceIdr ?? spot;
+      } catch {
+        // Offline-safe: fall back to cached spot if available.
+      }
+      if (spot <= 0) {
+        notify('Harga spot XAU/IDR belum tersedia saat luring.');
+        return;
+      }
+      const targetIdr = computeGold24kValueIdr(wallet.goldGrams!, spot);
+      const txDelta = wallet.currentBalance - wallet.initialBalance;
+      const nextInitial = Math.max(0, targetIdr - txDelta);
+      await updateWallet(wallet.id, { initialBalance: nextInitial });
+    });
   };
 
   const handleLogoFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -352,6 +501,20 @@ export function WalletsPage() {
     e.preventDefault();
     if (!wName.trim() || saveWalletAction.busy || logoUploadAction.busy) return;
     setWalletError(null);
+
+    const useGold24k = wType === 'investment' && wGoldEnabled;
+    const parsedGrams = useGold24k ? parseGoldGramsInput(wGoldGrams) : 0;
+    if (useGold24k && parsedGrams <= 0) {
+      setWalletError('Masukkan berat emas 24K (99,9%) lebih dari 0 gram.');
+      return;
+    }
+
+    const parsedManualBalance = parseNumberInput(wBalance);
+    const resolvedInitialBalance =
+      useGold24k && parsedManualBalance <= 0 && liveGoldSpotIdr > 0
+        ? computeGold24kValueIdr(parsedGrams, liveGoldSpotIdr)
+        : parsedManualBalance;
+
     const icon =
       wType === 'cash'
         ? 'Banknote'
@@ -374,18 +537,22 @@ export function WalletsPage() {
             provider: wProvider,
             lastFour: wLastFour,
             customLogoDataUrl: wCustomLogo ?? '',
-            initialBalance: parseNumberInput(wBalance),
+            goldGrams: useGold24k ? parsedGrams : undefined,
+            goldPurity: useGold24k ? GOLD_PURITY_24K : undefined,
+            initialBalance: resolvedInitialBalance,
           });
         } else {
           await createWallet({
             name: wName,
             type: wType,
-            initialBalance: parseNumberInput(wBalance),
+            initialBalance: resolvedInitialBalance,
             color: wColor,
             icon,
             provider: wProvider,
             lastFour: wLastFour || undefined,
             customLogoDataUrl: wCustomLogo,
+            goldGrams: useGold24k ? parsedGrams : undefined,
+            goldPurity: useGold24k ? GOLD_PURITY_24K : undefined,
           });
         }
         return true;
@@ -564,6 +731,7 @@ export function WalletsPage() {
                   wallet={activeWallet}
                   bookName={activeBook?.name}
                   index={safeIdx}
+                  masked={masked}
                 />
               </div>
             </div>
@@ -592,11 +760,40 @@ export function WalletsPage() {
           ) : null}
 
           {/* Centered Available Balance BELOW the Card */}
-          <div className="flex flex-col items-center text-center gap-1">
-            <span className="text-xs font-normal text-muted">Saldo Tersedia</span>
+          <div className="flex flex-col items-center text-center gap-1.5">
+            <span className="text-xs font-normal text-muted">
+              {isGold24kWallet(activeWallet) ? 'Nilai Estimasi Emas 24K' : 'Saldo Tersedia'}
+            </span>
             <p className="taksa-num text-[34px] font-semibold tracking-[-0.03em] leading-none text-ink">
               <AnimatedMoney value={activeWallet.currentBalance} currency={currency} masked={masked} />
             </p>
+            {isGold24kWallet(activeWallet) ? (
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                <span className="taksa-num text-xs font-medium px-2.5 py-1 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-ink">
+                  {formatGoldGrams(activeWallet.goldGrams!, masked)} · {GOLD_PURITY_LABEL}
+                </span>
+                <button
+                  type="button"
+                  disabled={syncGoldAction.busy}
+                  aria-busy={syncGoldAction.busy || undefined}
+                  onClick={() => void handleSyncActiveGoldSpot(activeWallet)}
+                  className="min-h-[30px] px-2.5 rounded-full bg-[#8538FD]/14 text-primary text-[11.5px] font-semibold inline-flex items-center gap-1 hover:bg-[#8538FD]/22 active:scale-95 disabled:opacity-60 transition-colors"
+                >
+                  {syncGoldAction.busy ? (
+                    <LoadingSpinner size={12} />
+                  ) : (
+                    <ArrowsClockwise size={12} weight="bold" aria-hidden="true" />
+                  )}
+                  <span>Sinkron Spot</span>
+                </button>
+              </div>
+            ) : null}
+            {isGold24kWallet(activeWallet) && liveGoldSpotIdr > 0 ? (
+              <p className="taksa-num text-[11px] text-muted">
+                Spot XAU/IDR {formatMarketIdr(liveGoldSpotIdr)}/g
+                {liveGoldQuote?.updatedAt ? ` · ${formatClockHHMM(liveGoldQuote.updatedAt)}` : ''}
+              </p>
+            ) : null}
           </div>
 
           {/* 4 Large Matte Circular Action Buttons (Behance 1:1) */}
@@ -710,9 +907,13 @@ export function WalletsPage() {
                     <button
                       type="button"
                       onClick={() => selectCardIndex(idx)}
-                      className="text-xs text-muted truncate text-left min-w-0 flex-1"
+                      className="text-xs text-muted truncate text-left min-w-0 flex-1 taksa-num"
                     >
-                      {prov ? prov.name : WALLET_TYPE_LABEL[w.type]}
+                      {isGold24kWallet(w)
+                        ? `${formatGoldGrams(w.goldGrams!, masked)} · Emas ${GOLD_PURITY_LABEL}`
+                        : prov
+                          ? prov.name
+                          : WALLET_TYPE_LABEL[w.type]}
                       {w.lastFour ? ` · •••• ${w.lastFour}` : ''}
                     </button>
                     <div className="flex items-center gap-1 shrink-0">
@@ -1024,7 +1225,13 @@ export function WalletsPage() {
                 label="Jenis Aset"
                 sheetTitle="Pilih Jenis Aset"
                 value={wType}
-                onChange={(val) => setWType(val as WalletType)}
+                onChange={(val) => {
+                  const nextType = val as WalletType;
+                  setWType(nextType);
+                  if (nextType !== 'investment') {
+                    setWGoldEnabled(false);
+                  }
+                }}
                 disabled={saveWalletAction.busy}
                 options={ASSET_TYPE_OPTIONS}
               />
@@ -1046,9 +1253,117 @@ export function WalletsPage() {
             </div>
           </div>
 
+          {wType === 'investment' ? (
+            <div className="rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] p-3.5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-ink">Aset Emas 24K (99,9%)</p>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    Catat berat dalam gram, nilai Rupiah dihitung dari spot XAU/IDR
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={wGoldEnabled}
+                  aria-label="Aktifkan satuan gram emas 24K 99,9%"
+                  onClick={() => setWGoldEnabled((prev) => !prev)}
+                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                    wGoldEnabled ? 'bg-[#8538FD]' : 'bg-surface border border-[var(--taksa-border)]'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                      wGoldEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {wGoldEnabled ? (
+                <div className="flex flex-col gap-2.5 pt-2.5 border-t border-[var(--taksa-border-subtle)]">
+                  <div>
+                    <label htmlFor="w-gold-grams" className="block text-xs text-muted mb-1">
+                      Berat Emas 24K / 99,9% (gram)
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        id="w-gold-grams"
+                        type="text"
+                        inputMode="decimal"
+                        value={wGoldGrams}
+                        onChange={(e) => handleGoldGramsChange(e.target.value)}
+                        placeholder="Misal: 2,5"
+                        className="w-full min-h-[46px] rounded-xl bg-surface border border-[var(--taksa-border-subtle)] pl-3.5 pr-12 text-base font-semibold taksa-num text-ink"
+                      />
+                      <span className="absolute right-3.5 text-xs font-semibold text-muted pointer-events-none">
+                        gram
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { label: '+0,5g', delta: 0.5 },
+                      { label: '+1g', delta: 1 },
+                      { label: '+5g', delta: 5 },
+                      { label: '+10g', delta: 10 },
+                    ].map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => handleAddGoldChip(chip.delta)}
+                        className="min-h-[34px] px-2.5 rounded-full bg-surface border border-[var(--taksa-border-subtle)] text-xs font-medium text-ink taksa-num hover:border-[#8538FD]/55 active:scale-95 transition-colors"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="rounded-xl bg-surface/80 border border-[var(--taksa-border-subtle)] px-3 py-2 flex items-center justify-between gap-2 text-[11.5px]">
+                    <div className="min-w-0 taksa-num">
+                      {liveGoldSpotIdr > 0 ? (
+                        <>
+                          <p className="text-muted truncate">
+                            Spot XAU/IDR: <span className="text-ink font-semibold">{formatMarketIdr(liveGoldSpotIdr)}/g</span>
+                          </p>
+                          {estimatedGoldFormIdr > 0 ? (
+                            <p className="text-primary font-semibold mt-0.5 truncate">
+                              Estimasi: {formatMarketIdr(estimatedGoldFormIdr)}
+                            </p>
+                          ) : null}
+                        </>
+                      ) : (
+                        <p className="text-muted">
+                          Spot XAU/IDR belum tersedia (luring). Isi nilai manual di bawah.
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={refreshSpotAction.busy}
+                      onClick={() => void handleRefreshSpotInSheet()}
+                      aria-label="Segarkan harga spot emas XAU/IDR"
+                      className="min-h-[32px] px-2.5 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-[11px] font-medium text-ink inline-flex items-center gap-1 shrink-0 hover:border-[#8538FD]/55 disabled:opacity-60"
+                    >
+                      {refreshSpotAction.busy ? (
+                        <LoadingSpinner size={11} />
+                      ) : (
+                        <ArrowsClockwise size={12} weight="bold" aria-hidden="true" />
+                      )}
+                      <span>Spot</span>
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           <div>
             <label htmlFor="w-bal" className="block text-xs text-muted mb-1">
-              Saldo / Nilai Aset Awal ({currency})
+              {wType === 'investment' && wGoldEnabled
+                ? `Nilai Aset Emas (${currency}, otomatis dari spot)`
+                : `Saldo / Nilai Aset Awal (${currency})`}
             </label>
             <input
               id="w-bal"

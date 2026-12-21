@@ -10,6 +10,7 @@ import {
   ClipboardText,
   Eye,
   EyeSlash,
+  ListChecks,
   MagnifyingGlass,
   Microphone,
   Moon,
@@ -27,6 +28,7 @@ import {
   filterTransactions,
 } from '../data/balanceEngine';
 import { currentTimeLocal, todayIsoLocal } from '../data/defaultSeeds';
+import { computePlanMetrics } from '../data/planService';
 import { parseSmartEntryText } from '../data/smartParser';
 import { computeSubscriptionAudit } from '../data/subscriptionAudit';
 import { useAppUpdater } from '../hooks/useAppUpdater';
@@ -54,6 +56,7 @@ export function HomePage() {
     budgets,
     recurringRules,
     dueReminders,
+    spendingPlans,
     pendingCaptures,
     quickPresets,
     selectedMonth,
@@ -204,6 +207,22 @@ export function HomePage() {
     () => billAudit.upcomingH1Alerts.filter((a) => a.daysUntil === 1),
     [billAudit.upcomingH1Alerts],
   );
+  const activePlansOverview = useMemo(() => {
+    const active = spendingPlans.filter((p) => p.status === 'active');
+    let pendingItems = 0;
+    let projectedNet = 0;
+    for (const plan of active) {
+      const m = computePlanMetrics(plan, true);
+      pendingItems += m.pendingCount;
+      projectedNet += m.projectedNet;
+    }
+    return {
+      count: active.length,
+      pendingItems,
+      projectedNet,
+      firstTitle: active[0]?.title ?? '',
+    };
+  }, [spendingPlans]);
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
@@ -814,6 +833,50 @@ export function HomePage() {
 
       {/* Realtime Gold XAU/IDR & Customizable Market Watchlist */}
       <MarketWatchlistCard masked={masked} />
+
+      {/* Active Spending Plans Compact Entry (shown only when active plans exist) */}
+      {activePlansOverview.count > 0 ? (
+        <section
+          aria-label="Ringkasan rencana pengeluaran aktif"
+          className="taksa-card px-4 py-3 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#8538FD]/14 text-primary flex items-center justify-center shrink-0">
+              <ListChecks size={17} weight="duotone" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-ink truncate">
+                {activePlansOverview.count === 1
+                  ? activePlansOverview.firstTitle
+                  : `${activePlansOverview.count} Rencana Aktif`}
+              </p>
+              <p className="taksa-num text-[11px] text-muted truncate mt-0.5">
+                {activePlansOverview.pendingItems} pos belum dicatat · Sisa{' '}
+                <span
+                  className={
+                    activePlansOverview.projectedNet < 0
+                      ? 'text-danger font-medium'
+                      : 'text-success font-medium'
+                  }
+                >
+                  {formatMoney(activePlansOverview.projectedNet, currency, {
+                    masked,
+                    compact: true,
+                    signed: activePlansOverview.projectedNet !== 0,
+                  })}
+                </span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('plans')}
+            className="min-h-[34px] px-2.5 rounded-[10px] text-xs font-medium text-primary hover:bg-surface-alt shrink-0"
+          >
+            Buka
+          </button>
+        </section>
+      ) : null}
 
       {/* H-1 Bill Alerts (due tomorrow) */}
       {h1BillsTomorrow.length > 0 ? (

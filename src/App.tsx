@@ -16,6 +16,7 @@ import { GoalsPage } from './pages/GoalsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { MorePage } from './pages/MorePage';
+import { PlansPage } from './pages/PlansPage';
 import { RecurringPage } from './pages/RecurringPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WalletsPage } from './pages/WalletsPage';
@@ -105,6 +106,7 @@ function TaksaContent() {
           {activeTab === 'home' ? <HomePage /> : null}
           {activeTab === 'history' ? <HistoryPage /> : null}
           {activeTab === 'budget' ? <BudgetPage /> : null}
+          {activeTab === 'plans' ? <PlansPage /> : null}
           {activeTab === 'wallets' ? <WalletsPage /> : null}
           {activeTab === 'recurring' ? <RecurringPage /> : null}
           {activeTab === 'goals' ? <GoalsPage /> : null}

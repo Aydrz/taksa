@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { currentMonthLocal, currentTimeLocal, todayIsoLocal } from '../data/defaultSeeds';
+import { createId, currentMonthLocal, currentTimeLocal, nowIso, todayIsoLocal } from '../data/defaultSeeds';
 import {
   computeDailySafeSpend,
   computeMonthlySummary,
@@ -20,6 +20,11 @@ import {
   ensureBookQuickPresets,
   removeQuickPreset,
 } from '../data/quickPresets';
+import {
+  derivePlanStatus,
+  readAllSpendingPlans,
+  writeAllSpendingPlans,
+} from '../data/planService';
 import {
   appendPendingCaptures,
   parseBankNotificationText,
@@ -63,9 +68,13 @@ import type {
   HistoryPrefillFilter,
   PendingCaptureItem,
   PendingCaptureSource,
+  PlanItemKind,
+  PlanPriority,
   QuickPreset,
   RecurringRule,
   SavingsGoal,
+  SpendingPlan,
+  SpendingPlanItem,
   ThemePreference,
   Transaction,
   Wallet,
@@ -75,6 +84,7 @@ export type ActiveTab =
   | 'home'
   | 'history'
   | 'budget'
+  | 'plans'
   | 'more'
   | 'wallets'
   | 'recurring'
@@ -132,6 +142,56 @@ interface TaksaContextValue {
   createQuickPreset: (input: Omit<QuickPreset, 'id' | 'bookId'>) => Promise<void>;
   deleteQuickPreset: (id: string) => Promise<void>;
   executeQuickPreset: (preset: QuickPreset) => Promise<void>;
+  spendingPlans: SpendingPlan[];
+  createSpendingPlan: (input: {
+    title: string;
+    targetDate?: string | null;
+    note?: string;
+    items?: Array<{
+      kind?: PlanItemKind;
+      name: string;
+      estimatedAmount: number;
+      priority: PlanPriority;
+      categoryId?: string | null;
+      walletId?: string | null;
+    }>;
+  }) => Promise<void>;
+  updateSpendingPlan: (
+    planId: string,
+    patch: Partial<Pick<SpendingPlan, 'title' | 'targetDate' | 'note' | 'status'>>,
+  ) => Promise<void>;
+  deleteSpendingPlan: (planId: string) => Promise<void>;
+  addSpendingPlanItems: (
+    planId: string,
+    items: Array<{
+      kind?: PlanItemKind;
+      name: string;
+      estimatedAmount: number;
+      priority: PlanPriority;
+      categoryId?: string | null;
+      walletId?: string | null;
+    }>,
+  ) => Promise<void>;
+  updateSpendingPlanItem: (
+    planId: string,
+    itemId: string,
+    patch: Partial<
+      Pick<SpendingPlanItem, 'kind' | 'name' | 'estimatedAmount' | 'priority' | 'categoryId' | 'walletId'>
+    >,
+  ) => Promise<void>;
+  deleteSpendingPlanItem: (planId: string, itemId: string) => Promise<void>;
+  executeSpendingPlanItem: (input: {
+    planId: string;
+    itemId: string;
+    kind?: PlanItemKind;
+    actualAmount: number;
+    walletId: string;
+    categoryId: string | null;
+    date: string;
+    time: string;
+    note: string;
+  }) => Promise<void>;
+  reopenSpendingPlanItem: (planId: string, itemId: string) => Promise<void>;
   stageFromNotificationText: (
     rawText: string,
     source?: PendingCaptureSource,
@@ -178,7 +238,7 @@ interface TaksaContextValue {
     patch: Partial<
       Pick<
         Wallet,
-        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'goldGrams' | 'goldPurity' | 'initialBalance' | 'isArchived'
       >
     >,
   ) => Promise<void>;
@@ -248,6 +308,8 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const [receiptScanOpen, setReceiptScanOpen] = useState(false);
   const [allQuickPresets, setAllQuickPresets] = useState<QuickPreset[]>([]);
   const [presetsSheetOpen, setPresetsSheetOpen] = useState(false);
+  const [allSpendingPlans, setAllSpendingPlans] = useState<SpendingPlan[]>([]);
+  const spendingPlansRef = useRef<SpendingPlan[]>([]);
   const [historyPrefill, setHistoryPrefill] = useState<HistoryPrefillFilter | null>(null);
   const [bookSwitcherOpen, setBookSwitcherOpen] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
@@ -294,6 +356,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       goalList,
       debtList,
       savedPending,
+      savedPlans,
     ] = await Promise.all([
       financeRepository.listBooks(false),
       financeRepository.listWallets(bookId, true),
@@ -304,6 +367,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       financeRepository.listGoals(bookId),
       financeRepository.listDebts(bookId),
       readPendingCaptures(),
+      readAllSpendingPlans(),
     ]);
 
     setSettings(loadedSettings);
@@ -318,6 +382,8 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     setDebts(debtList);
     pendingCapturesRef.current = savedPending;
     setAllPendingCaptures(savedPending);
+    spendingPlansRef.current = savedPlans;
+    setAllSpendingPlans(savedPlans);
 
     const ensuredPresets = await ensureBookQuickPresets(bookId, walletList, categoryList);
     setAllQuickPresets(ensuredPresets);
@@ -398,7 +464,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   }, [refreshAll]);
 
   useEffect(() => {
-    const moreSubTabs: ActiveTab[] = ['wallets', 'recurring', 'goals', 'debts', 'settings'];
+    const moreSubTabs: ActiveTab[] = ['plans', 'wallets', 'recurring', 'goals', 'debts', 'settings'];
     return registerNativeBackHandler(() => {
       if (quickAddOpen) {
         setQuickAddOpen(false);
@@ -483,6 +549,12 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     () =>
       allQuickPresets.filter((item) => item.bookId === (activeBook?.id ?? settings?.activeBookId)),
     [activeBook?.id, allQuickPresets, settings?.activeBookId],
+  );
+
+  const spendingPlans = useMemo(
+    () =>
+      allSpendingPlans.filter((plan) => plan.bookId === (activeBook?.id ?? settings?.activeBookId)),
+    [activeBook?.id, allSpendingPlans, settings?.activeBookId],
   );
 
   const openQuickAdd = useCallback(
@@ -689,6 +761,292 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       notify(`"${preset.label}" dicatat.`, created.id, 'delete');
     },
     [activeBook?.id, loadBookData, notify, settings, wallets],
+  );
+
+  const persistSpendingPlans = useCallback(async (nextAll: SpendingPlan[]) => {
+    const saved = await writeAllSpendingPlans(nextAll);
+    spendingPlansRef.current = saved;
+    setAllSpendingPlans(saved);
+  }, []);
+
+  const createSpendingPlan = useCallback(
+    async (input: {
+      title: string;
+      targetDate?: string | null;
+      note?: string;
+      items?: Array<{
+        kind?: PlanItemKind;
+        name: string;
+        estimatedAmount: number;
+        priority: PlanPriority;
+        categoryId?: string | null;
+        walletId?: string | null;
+      }>;
+    }) => {
+      const bookId = activeBook?.id ?? settings?.activeBookId;
+      if (!bookId) return;
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle) return;
+      const ts = nowIso();
+      const normalizedItems: SpendingPlanItem[] = (input.items ?? [])
+        .filter((it) => it.name.trim() && it.estimatedAmount > 0)
+        .map((it) => ({
+          id: createId(),
+          kind: it.kind === 'income' ? 'income' : 'expense',
+          name: it.name.trim().slice(0, 100),
+          estimatedAmount: Math.max(1, Math.round(it.estimatedAmount)),
+          actualAmount: null,
+          priority: it.priority,
+          categoryId: it.categoryId ?? null,
+          walletId: it.walletId ?? null,
+          isDone: false,
+          transactionId: null,
+          doneAt: null,
+        }));
+      const created: SpendingPlan = {
+        id: createId(),
+        bookId,
+        title: trimmedTitle.slice(0, 80),
+        targetDate: input.targetDate || null,
+        note: (input.note ?? '').trim().slice(0, 200),
+        status: derivePlanStatus(normalizedItems),
+        items: normalizedItems,
+        createdAt: ts,
+        updatedAt: ts,
+      };
+      await persistSpendingPlans([created, ...spendingPlansRef.current]);
+      notify(`Rencana "${created.title}" dibuat.`);
+    },
+    [activeBook?.id, notify, persistSpendingPlans, settings?.activeBookId],
+  );
+
+  const updateSpendingPlan = useCallback(
+    async (
+      planId: string,
+      patch: Partial<Pick<SpendingPlan, 'title' | 'targetDate' | 'note' | 'status'>>,
+    ) => {
+      const ts = nowIso();
+      const next = spendingPlansRef.current.map((plan) => {
+        if (plan.id !== planId) return plan;
+        const nextTitle = patch.title !== undefined ? patch.title.trim() || plan.title : plan.title;
+        return {
+          ...plan,
+          ...patch,
+          title: nextTitle.slice(0, 80),
+          note: patch.note !== undefined ? patch.note.trim().slice(0, 200) : plan.note,
+          updatedAt: ts,
+        };
+      });
+      await persistSpendingPlans(next);
+      notify('Rencana diperbarui.');
+    },
+    [notify, persistSpendingPlans],
+  );
+
+  const deleteSpendingPlan = useCallback(
+    async (planId: string) => {
+      const next = spendingPlansRef.current.filter((p) => p.id !== planId);
+      await persistSpendingPlans(next);
+      notify('Rencana dihapus.');
+    },
+    [notify, persistSpendingPlans],
+  );
+
+  const addSpendingPlanItems = useCallback(
+    async (
+      planId: string,
+      items: Array<{
+        kind?: PlanItemKind;
+        name: string;
+        estimatedAmount: number;
+        priority: PlanPriority;
+        categoryId?: string | null;
+        walletId?: string | null;
+      }>,
+    ) => {
+      const cleanNew: SpendingPlanItem[] = items
+        .filter((it) => it.name.trim() && it.estimatedAmount > 0)
+        .map((it) => ({
+          id: createId(),
+          kind: it.kind === 'income' ? 'income' : 'expense',
+          name: it.name.trim().slice(0, 100),
+          estimatedAmount: Math.max(1, Math.round(it.estimatedAmount)),
+          actualAmount: null,
+          priority: it.priority,
+          categoryId: it.categoryId ?? null,
+          walletId: it.walletId ?? null,
+          isDone: false,
+          transactionId: null,
+          doneAt: null,
+        }));
+      if (cleanNew.length === 0) return;
+      const ts = nowIso();
+      const next = spendingPlansRef.current.map((plan) => {
+        if (plan.id !== planId) return plan;
+        const mergedItems = [...plan.items, ...cleanNew];
+        return {
+          ...plan,
+          items: mergedItems,
+          status: derivePlanStatus(mergedItems),
+          updatedAt: ts,
+        };
+      });
+      await persistSpendingPlans(next);
+      notify(cleanNew.length === 1 ? 'Pos rencana ditambahkan.' : `${cleanNew.length} pos rencana ditambahkan.`);
+    },
+    [notify, persistSpendingPlans],
+  );
+
+  const updateSpendingPlanItem = useCallback(
+    async (
+      planId: string,
+      itemId: string,
+      patch: Partial<
+        Pick<SpendingPlanItem, 'kind' | 'name' | 'estimatedAmount' | 'priority' | 'categoryId' | 'walletId'>
+      >,
+    ) => {
+      const ts = nowIso();
+      const next = spendingPlansRef.current.map((plan) => {
+        if (plan.id !== planId) return plan;
+        const updatedItems = plan.items.map((item) => {
+          if (item.id !== itemId) return item;
+          return {
+            ...item,
+            ...patch,
+            name: patch.name !== undefined ? patch.name.trim().slice(0, 100) || item.name : item.name,
+            estimatedAmount:
+              patch.estimatedAmount !== undefined && patch.estimatedAmount > 0
+                ? Math.round(patch.estimatedAmount)
+                : item.estimatedAmount,
+          };
+        });
+        return { ...plan, items: updatedItems, updatedAt: ts };
+      });
+      await persistSpendingPlans(next);
+      notify('Pos rencana diperbarui.');
+    },
+    [notify, persistSpendingPlans],
+  );
+
+  const deleteSpendingPlanItem = useCallback(
+    async (planId: string, itemId: string) => {
+      const ts = nowIso();
+      const next = spendingPlansRef.current.map((plan) => {
+        if (plan.id !== planId) return plan;
+        const remaining = plan.items.filter((item) => item.id !== itemId);
+        return {
+          ...plan,
+          items: remaining,
+          status: derivePlanStatus(remaining),
+          updatedAt: ts,
+        };
+      });
+      await persistSpendingPlans(next);
+      notify('Pos rencana dihapus.');
+    },
+    [notify, persistSpendingPlans],
+  );
+
+  const executeSpendingPlanItem = useCallback(
+    async (input: {
+      planId: string;
+      itemId: string;
+      kind?: PlanItemKind;
+      actualAmount: number;
+      walletId: string;
+      categoryId: string | null;
+      date: string;
+      time: string;
+      note: string;
+    }) => {
+      if (!settings) return;
+      const bookId = activeBook?.id ?? settings.activeBookId;
+      const resolvedWalletId = wallets.some((w) => w.id === input.walletId)
+        ? input.walletId
+        : wallets[0]?.id ?? '';
+      if (!resolvedWalletId) {
+        notify('Tambahkan dompet terlebih dahulu.');
+        return;
+      }
+      const targetPlan = spendingPlansRef.current.find((p) => p.id === input.planId);
+      const targetItem = targetPlan?.items.find((it) => it.id === input.itemId);
+      const resolvedKind: PlanItemKind =
+        input.kind === 'income' || targetItem?.kind === 'income' ? 'income' : 'expense';
+
+      const createdTx = await financeRepository.createTransaction({
+        bookId,
+        type: resolvedKind,
+        amount: Math.max(1, Math.round(input.actualAmount)),
+        walletId: resolvedWalletId,
+        toWalletId: null,
+        adminFee: 0,
+        categoryId: input.categoryId,
+        date: input.date,
+        time: input.time,
+        note: input.note.trim() || 'Realisasi Rencana',
+      });
+
+      const ts = nowIso();
+      const next = spendingPlansRef.current.map((plan) => {
+        if (plan.id !== input.planId) return plan;
+        const updatedItems = plan.items.map((item) =>
+          item.id === input.itemId
+            ? {
+                ...item,
+                isDone: true,
+                actualAmount: createdTx.amount,
+                walletId: resolvedWalletId,
+                categoryId: input.categoryId,
+                transactionId: createdTx.id,
+                doneAt: ts,
+              }
+            : item,
+        );
+        return {
+          ...plan,
+          items: updatedItems,
+          status: derivePlanStatus(updatedItems),
+          updatedAt: ts,
+        };
+      });
+      await persistSpendingPlans(next);
+      await loadBookData(settings.activeBookId, settings);
+      notify(
+        resolvedKind === 'income'
+          ? `"${input.note.trim() || 'Pos rencana'}" dicatat sebagai pemasukan.`
+          : `"${input.note.trim() || 'Pos rencana'}" dicatat sebagai pengeluaran.`,
+      );
+    },
+    [activeBook?.id, loadBookData, notify, persistSpendingPlans, settings, wallets],
+  );
+
+  const reopenSpendingPlanItem = useCallback(
+    async (planId: string, itemId: string) => {
+      const ts = nowIso();
+      const next = spendingPlansRef.current.map((plan) => {
+        if (plan.id !== planId) return plan;
+        const updatedItems = plan.items.map((item) =>
+          item.id === itemId
+            ? {
+                ...item,
+                isDone: false,
+                actualAmount: null,
+                transactionId: null,
+                doneAt: null,
+              }
+            : item,
+        );
+        return {
+          ...plan,
+          items: updatedItems,
+          status: derivePlanStatus(updatedItems),
+          updatedAt: ts,
+        };
+      });
+      await persistSpendingPlans(next);
+      notify('Pos dibuka kembali. Transaksi lama di Riwayat tetap tersimpan.');
+    },
+    [notify, persistSpendingPlans],
   );
 
   useEffect(() => {
@@ -966,7 +1324,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       patch: Partial<
         Pick<
           Wallet,
-          'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+          'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'goldGrams' | 'goldPurity' | 'initialBalance' | 'isArchived'
         >
       >,
     ) => {
@@ -1166,6 +1524,15 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       createQuickPreset,
       deleteQuickPreset,
       executeQuickPreset,
+      spendingPlans,
+      createSpendingPlan,
+      updateSpendingPlan,
+      deleteSpendingPlan,
+      addSpendingPlanItems,
+      updateSpendingPlanItem,
+      deleteSpendingPlanItem,
+      executeSpendingPlanItem,
+      reopenSpendingPlanItem,
       stageFromNotificationText,
       updatePendingCapture,
       confirmPendingCapture,
@@ -1246,6 +1613,15 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       createQuickPreset,
       deleteQuickPreset,
       executeQuickPreset,
+      spendingPlans,
+      createSpendingPlan,
+      updateSpendingPlan,
+      deleteSpendingPlan,
+      addSpendingPlanItems,
+      updateSpendingPlanItem,
+      deleteSpendingPlanItem,
+      executeSpendingPlanItem,
+      reopenSpendingPlanItem,
       stageFromNotificationText,
       updatePendingCapture,
       confirmPendingCapture,

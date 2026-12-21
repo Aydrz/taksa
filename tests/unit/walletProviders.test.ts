@@ -35,6 +35,7 @@ describe('walletProviders catalog and auto-detection', () => {
       'stockbit',
       'bareksa',
       'ajaib',
+      'emas24k',
       'pegadaian',
       'pluang',
       'pintu',
@@ -70,6 +71,8 @@ describe('walletProviders catalog and auto-detection', () => {
     expect(detectWalletProviderFromName('Stockbit RDN Saham')?.id).toBe('stockbit');
     expect(detectWalletProviderFromName('Tabungan Emas Pegadaian')?.id).toBe('pegadaian');
     expect(detectWalletProviderFromName('Pluang Emas Digital')?.id).toBe('pluang');
+    expect(detectWalletProviderFromName('Emas 24K Antam')?.id).toBe('emas24k');
+    expect(detectWalletProviderFromName('Logam Mulia 99')?.id).toBe('emas24k');
     expect(detectWalletProviderFromName('Bank OCBC Nyala')?.id).toBe('ocbc');
     expect(detectWalletProviderFromName('Dompet Kas', 'cash')?.id).toBe('cash');
   });
@@ -136,6 +139,8 @@ describe('walletProviders catalog and auto-detection', () => {
             icon: 'PiggyBank',
             provider: 'pegadaian',
             lastFour: '8812',
+            goldGrams: 2.5,
+            goldPurity: '24k',
             customLogoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
             isArchived: false,
             createdAt: '2026-12-11T14:00:00.000Z',
@@ -153,6 +158,8 @@ describe('walletProviders catalog and auto-detection', () => {
     };
     const parsed = parseBackupJson(JSON.stringify(sample));
     expect(parsed.data.wallets[0].type).toBe('investment');
+    expect(parsed.data.wallets[0].goldGrams).toBe(2.5);
+    expect(parsed.data.wallets[0].goldPurity).toBe('24k');
     expect(parsed.data.wallets[0].customLogoDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=');
   });
 });

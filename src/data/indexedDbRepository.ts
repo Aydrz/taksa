@@ -28,6 +28,7 @@ import {
   nowIso,
   todayIsoLocal,
 } from './defaultSeeds';
+import { sanitizeSpendingPlans, SPENDING_PLANS_KEY } from './planService';
 import type {
   CreateCategoryInput,
   CreateDebtInput,
@@ -220,6 +221,12 @@ export class IndexedDbRepository implements FinanceRepository {
           this.db.books.delete(id),
         ]);
 
+        const plansRec = await this.db.app_settings.get(SPENDING_PLANS_KEY);
+        if (plansRec?.value) {
+          const remainingPlans = sanitizeSpendingPlans(plansRec.value).filter((p) => p.bookId !== id);
+          await this.db.app_settings.put({ key: SPENDING_PLANS_KEY, value: remainingPlans });
+        }
+
         const activeSetting = await this.db.app_settings.get('activeBookId');
         if (activeSetting?.value === id) {
           await this.writeSettingsRecords({ activeBookId: remainingActive[0].id });
@@ -239,6 +246,13 @@ export class IndexedDbRepository implements FinanceRepository {
     const initial = assertNonNegativeInt(input.initialBalance, 'Saldo awal');
     const ts = nowIso();
     const cleanLastFour = input.lastFour ? input.lastFour.replace(/\D/g, '').slice(-4) : undefined;
+    const cleanGoldGrams =
+      input.type === 'investment' &&
+      typeof input.goldGrams === 'number' &&
+      Number.isFinite(input.goldGrams) &&
+      input.goldGrams > 0
+        ? Math.round(input.goldGrams * 10_000) / 10_000
+        : undefined;
     const wallet: Wallet = {
       id: createId(),
       bookId: input.bookId,
@@ -251,6 +265,7 @@ export class IndexedDbRepository implements FinanceRepository {
       provider: input.provider || undefined,
       lastFour: cleanLastFour || undefined,
       customLogoDataUrl: input.customLogoDataUrl || undefined,
+      ...(cleanGoldGrams !== undefined ? { goldGrams: cleanGoldGrams, goldPurity: '24k' as const } : {}),
       isArchived: false,
       createdAt: ts,
       updatedAt: ts,
@@ -264,7 +279,7 @@ export class IndexedDbRepository implements FinanceRepository {
     patch: Partial<
       Pick<
         Wallet,
-        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'initialBalance' | 'isArchived'
+        'name' | 'type' | 'color' | 'icon' | 'provider' | 'lastFour' | 'customLogoDataUrl' | 'goldGrams' | 'goldPurity' | 'initialBalance' | 'isArchived'
       >
     >,
   ): Promise<Wallet> {
@@ -298,13 +313,26 @@ export class IndexedDbRepository implements FinanceRepository {
           ? patch.customLogoDataUrl || undefined
           : existing.customLogoDataUrl;
 
+      const nextType = patch.type ?? existing.type;
+      const rawGoldGrams = 'goldGrams' in patch ? patch.goldGrams : existing.goldGrams;
+      const cleanGoldGrams =
+        nextType === 'investment' &&
+        typeof rawGoldGrams === 'number' &&
+        Number.isFinite(rawGoldGrams) &&
+        rawGoldGrams > 0
+          ? Math.round(rawGoldGrams * 10_000) / 10_000
+          : undefined;
+
       const candidate: Wallet = {
         ...existing,
         ...patch,
         name: trimmedName,
+        type: nextType,
         initialBalance: nextInitialBalance,
         lastFour: cleanLastFour,
         customLogoDataUrl: cleanLogo,
+        goldGrams: cleanGoldGrams,
+        goldPurity: cleanGoldGrams !== undefined ? '24k' : undefined,
         updatedAt: nowIso(),
       };
 
@@ -996,6 +1024,7 @@ export class IndexedDbRepository implements FinanceRepository {
       savingsGoals,
       debts,
       debtPayments,
+      plansRec,
     ] = await Promise.all([
       this.db.books.toArray(),
       this.db.wallets.toArray(),
@@ -1006,7 +1035,9 @@ export class IndexedDbRepository implements FinanceRepository {
       this.db.savings_goals.toArray(),
       this.db.debts.toArray(),
       this.db.debt_payments.toArray(),
+      this.db.app_settings.get(SPENDING_PLANS_KEY),
     ]);
+    const spendingPlans = sanitizeSpendingPlans(plansRec?.value);
 
     const exportedAt = nowIso();
     await this.updateSettings({ lastBackupAt: exportedAt });
@@ -1025,6 +1056,7 @@ export class IndexedDbRepository implements FinanceRepository {
         savingsGoals: savingsGoals.length,
         debts: debts.length,
         debtPayments: debtPayments.length,
+        spendingPlans: spendingPlans.length,
       },
       data: {
         books,
@@ -1036,6 +1068,7 @@ export class IndexedDbRepository implements FinanceRepository {
         savingsGoals,
         debts,
         debtPayments,
+        spendingPlans,
       },
     };
   }
@@ -1090,6 +1123,10 @@ export class IndexedDbRepository implements FinanceRepository {
         if (payload.data.debtPayments.length > 0) {
           await this.db.debt_payments.bulkAdd(payload.data.debtPayments);
         }
+        await this.db.app_settings.put({
+          key: SPENDING_PLANS_KEY,
+          value: sanitizeSpendingPlans(payload.data.spendingPlans ?? []),
+        });
 
         const primaryBook = payload.data.books.find((b) => !b.isArchived) ?? payload.data.books[0];
         if (primaryBook) {

@@ -30,6 +30,8 @@ const walletSchema = z.object({
   provider: z.string().optional(),
   lastFour: z.string().optional(),
   customLogoDataUrl: z.string().max(120_000).optional(),
+  goldGrams: z.number().finite().positive().max(1_000_000).optional(),
+  goldPurity: z.literal('24k').optional(),
   isArchived: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -131,6 +133,32 @@ const debtPaymentSchema = z.object({
   paidAt: z.string(),
 });
 
+const spendingPlanItemSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['income', 'expense']).optional().default('expense'),
+  name: z.string().min(1),
+  estimatedAmount: posInt,
+  actualAmount: nonNegInt.nullable(),
+  priority: z.enum(['must', 'important', 'optional']),
+  categoryId: z.string().nullable(),
+  walletId: z.string().nullable(),
+  isDone: z.boolean(),
+  transactionId: z.string().nullable(),
+  doneAt: z.string().nullable(),
+});
+
+const spendingPlanSchema = z.object({
+  id: z.string().min(1),
+  bookId: z.string().min(1),
+  title: z.string().min(1),
+  targetDate: z.string().nullable(),
+  note: z.string(),
+  status: z.enum(['active', 'completed', 'archived']),
+  items: z.array(spendingPlanItemSchema),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 export const backupPayloadV1Schema = z.object({
   schemaVersion: z.literal(1),
   app: z.literal('taksa'),
@@ -145,6 +173,7 @@ export const backupPayloadV1Schema = z.object({
     savingsGoals: nonNegInt,
     debts: nonNegInt,
     debtPayments: nonNegInt,
+    spendingPlans: nonNegInt.optional(),
   }),
   data: z.object({
     books: z.array(bookSchema).min(1),
@@ -156,6 +185,7 @@ export const backupPayloadV1Schema = z.object({
     savingsGoals: z.array(goalSchema),
     debts: z.array(debtSchema),
     debtPayments: z.array(debtPaymentSchema),
+    spendingPlans: z.array(spendingPlanSchema).optional(),
   }),
 });
 

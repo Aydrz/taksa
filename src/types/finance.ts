@@ -32,6 +32,8 @@ export interface Wallet {
   provider?: string;
   lastFour?: string;
   customLogoDataUrl?: string;
+  goldGrams?: number;
+  goldPurity?: '24k';
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -327,6 +329,51 @@ export interface FixedCostAuditSummary {
   detectedMonthlyEstimate: number;
 }
 
+export type PlanItemKind = 'income' | 'expense';
+export type PlanPriority = 'must' | 'important' | 'optional';
+export type PlanStatus = 'active' | 'completed' | 'archived';
+
+export interface SpendingPlanItem {
+  id: string;
+  kind: PlanItemKind;
+  name: string;
+  estimatedAmount: number;
+  actualAmount: number | null;
+  priority: PlanPriority;
+  categoryId: string | null;
+  walletId: string | null;
+  isDone: boolean;
+  transactionId: string | null;
+  doneAt: string | null;
+}
+
+export interface SpendingPlan {
+  id: string;
+  bookId: string;
+  title: string;
+  targetDate: string | null;
+  note: string;
+  status: PlanStatus;
+  items: SpendingPlanItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlanCashflowSummary {
+  plannedIncomeTotal: number;
+  plannedIncomePending: number;
+  plannedIncomeDoneActual: number;
+  plannedExpenseMustAndImportant: number;
+  plannedExpenseOptional: number;
+  plannedExpenseIncluded: number;
+  plannedExpensePending: number;
+  plannedExpenseDoneActual: number;
+  projectedBalance: number;
+  actualNetBalance: number;
+  status: 'surplus' | 'balanced' | 'deficit';
+  shortfall: number;
+}
+
 export interface BackupCounts {
   books: number;
   wallets: number;
@@ -337,6 +384,7 @@ export interface BackupCounts {
   savingsGoals: number;
   debts: number;
   debtPayments: number;
+  spendingPlans?: number;
 }
 
 export interface BackupPayloadV1 {
@@ -354,5 +402,6 @@ export interface BackupPayloadV1 {
     savingsGoals: SavingsGoal[];
     debts: Debt[];
     debtPayments: DebtPayment[];
+    spendingPlans?: SpendingPlan[];
   };
 }

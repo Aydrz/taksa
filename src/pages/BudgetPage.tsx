@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
-import { CalendarBlank, CaretLeft, CaretRight, Plus, Trash } from '@phosphor-icons/react';
+import { CalendarBlank, CaretLeft, CaretRight, ListChecks, Plus, Trash } from '@phosphor-icons/react';
 import {
   computeBudgetStatuses,
   computeMonthlySummary,
@@ -9,6 +9,7 @@ import {
   resolveBudgetCycleWindow,
 } from '../data/balanceEngine';
 import { DEFAULT_CATEGORY_TEMPLATES, todayIsoLocal } from '../data/defaultSeeds';
+import { computePlanCashflowSummary } from '../data/planService';
 import { computeSubscriptionAudit } from '../data/subscriptionAudit';
 import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
@@ -56,6 +57,7 @@ export function BudgetPage() {
     transactions,
     budgets,
     recurringRules,
+    spendingPlans,
     selectedMonth,
     setSelectedMonth,
     setActiveTab,
@@ -107,6 +109,11 @@ export function BudgetPage() {
     () => computeSubscriptionAudit(transactions, recurringRules, categories, bookId, todayISO),
     [bookId, categories, recurringRules, todayISO, transactions],
   );
+  const activePlanSummary = useMemo(() => {
+    const active = spendingPlans.filter((p) => p.status === 'active');
+    const summaryCashflow = computePlanCashflowSummary(spendingPlans, true);
+    return { count: active.length, projectedBalance: summaryCashflow.projectedBalance };
+  }, [spendingPlans]);
   const periodReport = useMemo(() => {
     const effectiveAnchor =
       reportGranularity === 'month' ? `${selectedMonth}-${todayISO.slice(8, 10)}` : reportAnchorDate;
@@ -367,6 +374,25 @@ export function BudgetPage() {
             </button>
           </div>
         ) : null}
+
+        <div className="pt-3 border-t border-[var(--taksa-border-subtle)] flex items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <p className="text-muted">Simulasi rencana masuk & keluar</p>
+            <p className="taksa-num font-semibold text-ink mt-0.5 truncate">
+              {activePlanSummary.count > 0
+                ? `${activePlanSummary.count} rencana aktif · Sisa ${formatMoney(activePlanSummary.projectedBalance, currency, { masked, compact: true, signed: activePlanSummary.projectedBalance !== 0 })}`
+                : 'Rencanakan gaji masuk & pengeluaran terpisah dari kas'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('plans')}
+            className="min-h-[34px] px-2.5 rounded-[10px] bg-surface-alt border border-[var(--taksa-border-subtle)] text-[11.5px] font-medium text-ink hover:border-[#8538FD]/50 inline-flex items-center gap-1.5 shrink-0"
+          >
+            <ListChecks size={13} weight="duotone" className="text-primary" aria-hidden="true" />
+            <span>Rencana</span>
+          </button>
+        </div>
 
         {radialItems.length > 0 ? (
           <div

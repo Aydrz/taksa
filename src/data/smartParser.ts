@@ -29,6 +29,7 @@ export interface ParsedSmartTransaction {
   type: TransactionType;
   amount: number;
   walletId: string;
+  walletExplicit?: boolean;
   toWalletId: string | null;
   categoryId: string | null;
   date: string;
@@ -64,6 +65,8 @@ const INCOME_KEYWORDS = [
   'fee proyek',
   'fee desain',
   'fee jasa',
+  'freelance',
+  'sidejob',
   'honor',
   'tunjangan',
   'insentif',
@@ -917,7 +920,8 @@ export function parseSmartEntryText(
   if (segments.length === 0) return [];
 
   const activeWallets = ctx.wallets.filter((w) => !w.isArchived);
-  const defaultWalletId = activeWallets[0]?.id ?? '';
+  const defaultWalletId =
+    activeWallets.find((w) => w.type !== 'investment')?.id ?? activeWallets[0]?.id ?? '';
   const source: PendingCaptureSource = ctx.source ?? 'chat';
   const results: ParsedSmartTransaction[] = [];
 
@@ -956,6 +960,7 @@ export function parseSmartEntryText(
       type: txType,
       amount: extracted.amount,
       walletId,
+      walletExplicit: matchedWallets.length > 0,
       toWalletId,
       categoryId,
       date: ctx.defaultDate,
@@ -1034,7 +1039,8 @@ export function parseBankNotificationText(
   }
 
   const activeWallets = ctx.wallets.filter((w) => !w.isArchived);
-  const defaultWalletId = activeWallets[0]?.id ?? '';
+  const defaultWalletId =
+    activeWallets.find((w) => w.type !== 'investment')?.id ?? activeWallets[0]?.id ?? '';
   const source: PendingCaptureSource = ctx.source ?? 'paste';
   const results: ParsedSmartTransaction[] = [];
 
