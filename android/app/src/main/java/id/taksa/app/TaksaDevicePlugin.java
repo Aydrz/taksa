@@ -339,11 +339,22 @@ public class TaksaDevicePlugin extends Plugin {
 
     @PluginMethod
     public void startSpeechInput(PluginCall call) {
-        if (!hasMicrophonePermission()) {
-            requestPermissionForAlias("microphone", call, "onMicrophonePermissionResult");
+        AppCompatActivity activity = getActivity();
+        if (activity == null) {
+            JSObject res = new JSObject();
+            res.put("transcript", "");
+            res.put("status", "error");
+            res.put("message", "Layar aplikasi tidak aktif.");
+            call.resolve(res);
             return;
         }
-        launchSpeechRecognition(call);
+        activity.runOnUiThread(() -> {
+            if (!hasMicrophonePermission()) {
+                requestPermissionForAlias("microphone", call, "onMicrophonePermissionResult");
+                return;
+            }
+            launchSpeechRecognition(call);
+        });
     }
 
     @PermissionCallback
@@ -385,13 +396,16 @@ public class TaksaDevicePlugin extends Plugin {
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
 
         PackageManager pm = getContext().getPackageManager();
-        if (pm != null && intent.resolveActivity(pm) != null) {
-            try {
-                startActivityForResult(call, intent, "onSpeechResult");
-                return;
-            } catch (Exception ignored) {
-                // Fall through to direct SpeechRecognizer service below.
-            }
+        AppCompatActivity activity = getActivity();
+        if (pm != null && activity != null && intent.resolveActivity(pm) != null) {
+            activity.runOnUiThread(() -> {
+                try {
+                    startActivityForResult(call, intent, "onSpeechResult");
+                } catch (Exception ignored) {
+                    startDirectSpeechRecognizer(call, language);
+                }
+            });
+            return;
         }
 
         startDirectSpeechRecognizer(call, language);
