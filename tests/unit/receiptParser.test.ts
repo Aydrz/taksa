@@ -91,11 +91,15 @@ const CTX: SmartParserContext = {
 };
 
 describe('receiptParser Indonesian OCR extraction', () => {
-  it('normalizes noisy OCR currency strings accurately', () => {
+  it('normalizes noisy OCR currency strings accurately and rejects barcodes/leading-zero IDs', () => {
     expect(parseOcrCurrencyToken('Rp 45.O00')).toBe(45_000);
     expect(parseOcrCurrencyToken('Rp. 129,500,-')).toBe(129_500);
     expect(parseOcrCurrencyToken('IDR 87.500,00')).toBe(87_500);
+    expect(parseOcrCurrencyToken('Rp 45 000')).toBe(45_000);
     expect(parseOcrCurrencyToken('25000')).toBe(25_000);
+    expect(parseOcrCurrencyToken('0048219')).toBeNull();
+    expect(parseOcrCurrencyToken('08123456')).toBeNull();
+    expect(parseOcrCurrencyToken('89927611')).toBeNull();
   });
 
   it('extracts Indomaret TOTAL BELANJA while ignoring TUNAI and KEMBALI', () => {
@@ -174,5 +178,90 @@ describe('receiptParser Indonesian OCR extraction', () => {
     expect(res.merchant).toBe('Warung Soto Banjar');
     expect(res.amount).toBe(28_000);
     expect(res.confidence).toBe('medium');
+  });
+
+  it('extracts Alfamart Total Item row while ignoring barcodes, receipt IDs, and item count', () => {
+    const ocr = [
+      'PT SUMBER ALFARIA TRIJAYA TBK',
+      'ALFAMART VETERAN BANJARMASIN',
+      'NO. 0048219   21/12/2026 11:05',
+      '89927611 AQUA 600ML   8.000',
+      '89910021 ROTI SARI   18.500',
+      'Total Item   3     24.500',
+      'Total Disc          2.000',
+      'Tunai              50.000',
+      'Kembalian          25.500',
+    ].join('\n');
+
+    const res = parseReceiptOcrText(ocr, CTX);
+    expect(res.merchant).toBe('Alfamart');
+    expect(res.amount).toBe(24_500);
+    expect(res.confidence).toBe('high');
+    expect(res.detectedItems.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('recovers exact total from TUNAI minus KEMBALI when TOTAL line is damaged on faded paper', () => {
+    const ocr = [
+      'WARUNG KOPI KITA',
+      'KOPI SUSU AREN    18.000',
+      'PISANG GORENG      6.500',
+      'T0T#@!            ',
+      'TUNAI             50.000',
+      'KEMBALI           25.500',
+    ].join('\n');
+
+    const res = parseReceiptOcrText(ocr, CTX);
+    expect(res.merchant).toBe('Warung Kopi Kita');
+    expect(res.amount).toBe(24_500);
+    expect(res.confidence).toBe('high');
+  });
+
+  it('parses GoPay QRIS screenshot cleanly without picking status bar or "Pembayaran Berhasil" as merchant', () => {
+    const ocr = [
+      '19:15  4G LTE 82%',
+      'Pembayaran Berhasil',
+      'Rp 35.000',
+      'Merchant',
+      'Warung Bakso Mas Budi',
+      '21 Des 2026 19:14',
+      'Biaya Admin   Rp 0',
+      'Metode Pembayaran   GoPay',
+      'ID Transaksi  GP20261221998812',
+    ].join('\n');
+
+    const res = parseReceiptOcrText(ocr, CTX);
+    expect(res.merchant).toBe('Warung Bakso Mas Budi');
+    expect(res.note).toBe('Warung Bakso Mas Budi');
+    expect(res.amount).toBe(35_000);
+    expect(res.type).toBe('expense');
+    expect(res.walletId).toBe('w-gopay');
+    expect(res.categoryId).toBe('c-food');
+    expect(res.date).toBe('2026-12-21');
+    expect(res.time).toBe('19:14');
+    expect(res.confidence).toBe('high');
+  });
+
+  it('detects income transfer proof and uses clean item name when receipt header is missing', () => {
+    const incomeOcr = [
+      'Transfer Masuk Berhasil',
+      'Rp 1.500.000',
+      'Pengirim: PT Maju Jaya',
+      'BCA **** 7710',
+    ].join('\n');
+    const inc = parseReceiptOcrText(incomeOcr, CTX);
+    expect(inc.type).toBe('income');
+    expect(inc.amount).toBe(1_500_000);
+    expect(inc.walletId).toBe('w-bca');
+    expect(inc.confidence).toBe('high');
+
+    const itemOnlyOcr = [
+      '21/12/2026 16:40',
+      '1x PERTAMAX   30.000',
+      'TOTAL   30.000',
+    ].join('\n');
+    const itemOnly = parseReceiptOcrText(itemOnlyOcr, CTX);
+    expect(itemOnly.amount).toBe(30_000);
+    expect(itemOnly.note).toBe('Pertamax');
+    expect(itemOnly.categoryId).toBe('c-transport');
   });
 });

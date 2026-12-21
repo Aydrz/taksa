@@ -11,15 +11,20 @@ import {
 import { currentTimeLocal, todayIsoLocal } from '../../data/defaultSeeds';
 import {
   parseReceiptOcrText,
-  preprocessReceiptCanvas,
   type ParsedReceiptResult,
 } from '../../data/receiptParser';
+import { cleanTransactionName, inferCategoryId } from '../../data/smartParser';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { useTaksa } from '../../hooks/useTaksaStore';
+import type { TransactionType } from '../../types/finance';
 import { formatMoney, formatNumberInput, parseNumberInput } from '../../utils/format';
+import { isNativeAndroid } from '../../utils/nativeAndroid';
 import {
+  captureReceiptPhotoNative,
   loadImageFileToElement,
+  pickReceiptGalleryNative,
   recognizeReceiptCanvas,
+  renderRgbReceiptCanvas,
   type ReceiptOcrProgress,
 } from '../../utils/receiptOcr';
 import { ActionButton } from '../ui/ActionButton';
@@ -50,6 +55,7 @@ export function ReceiptScanSheet() {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const scanSessionRef = useRef(0);
+  const categoryManualRef = useRef(false);
 
   const [stage, setStage] = useState<ScanStage>('capture');
   const [cameraActive, setCameraActive] = useState(false);
@@ -65,6 +71,7 @@ export function ReceiptScanSheet() {
   const [scanError, setScanError] = useState<string | null>(null);
 
   // Editable review fields
+  const [txType, setTxType] = useState<'expense' | 'income'>('expense');
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [date, setDate] = useState(todayIsoLocal());
@@ -73,16 +80,17 @@ export function ReceiptScanSheet() {
   const [categoryId, setCategoryId] = useState('');
 
   const saveAction = useAsyncAction();
+  const nativeAndroid = isNativeAndroid();
   const masked = Boolean(settings?.privacyBlur);
   const currency = activeBook?.currency ?? 'IDR';
-  const expenseCategories = useMemo(
-    () => categories.filter((c) => !c.isArchived && c.type === 'expense'),
-    [categories],
+  const activeCategories = useMemo(
+    () => categories.filter((c) => !c.isArchived && c.type === txType),
+    [categories, txType],
   );
   const latestDefaultsRef = useRef({ walletId: '', categoryId: '' });
   latestDefaultsRef.current = {
     walletId: wallets[0]?.id ?? '',
-    categoryId: expenseCategories[0]?.id ?? '',
+    categoryId: activeCategories[0]?.id ?? '',
   };
 
   const stopCameraStream = useCallback(() => {
@@ -102,7 +110,7 @@ export function ReceiptScanSheet() {
   const startLiveCamera = useCallback(async () => {
     setCameraError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Kamera langsung tidak tersedia di browser ini. Gunakan tombol Foto / Galeri di bawah.');
+      setCameraError('Kamera langsung tidak tersedia di browser ini. Gunakan tombol Kamera HP atau Galeri di bawah.');
       return;
     }
     stopCameraStream();
@@ -110,8 +118,8 @@ export function ReceiptScanSheet() {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1600 },
-          height: { ideal: 1200 },
+          width: { ideal: 1920 },
+          height: { ideal: 1440 },
         },
         audio: false,
       });
@@ -125,7 +133,7 @@ export function ReceiptScanSheet() {
       });
     } catch {
       setCameraError(
-        'Izin kamera tidak aktif atau kamera tidak ditemukan. Gunakan tombol Kamera HP atau Galeri di bawah.',
+        'Izin kamera browser tidak aktif atau kamera tidak ditemukan. Gunakan tombol Kamera HP atau Galeri di bawah.',
       );
       setCameraActive(false);
     }
@@ -141,12 +149,19 @@ export function ReceiptScanSheet() {
       setScanError(null);
       setCameraError(null);
       setShowRawText(false);
+      categoryManualRef.current = false;
       return;
     }
+    setTxType('expense');
     setWalletId(latestDefaultsRef.current.walletId);
     setCategoryId(latestDefaultsRef.current.categoryId);
-    // Do not auto-fail noisily on desktop without camera; let user start live camera or pick photo directly
   }, [receiptScanOpen, stopCameraStream]);
+
+  useEffect(() => {
+    if (!activeCategories.some((c) => c.id === categoryId)) {
+      setCategoryId(activeCategories[0]?.id ?? '');
+    }
+  }, [activeCategories, categoryId]);
 
   useEffect(() => {
     return () => {
@@ -154,8 +169,91 @@ export function ReceiptScanSheet() {
     };
   }, [stopCameraStream]);
 
-  const runOcrOnCanvas = useCallback(
-    async (canvas: HTMLCanvasElement, snapshotDataUrl: string) => {
+  const applyParsedOcrResult = useCallback(
+    (ocrText: string, engine: 'mlkit-android' | 'tesseract-local', snapshotUrl: string) => {
+      const trimmed = ocrText.trim();
+      if (trimmed.length < 3) {
+        setScanError(
+          'Teks pada foto struk tidak terbaca jelas. Foto lebih dekat di tempat terang dan pastikan tidak buram.',
+        );
+        setStage('capture');
+        return;
+      }
+
+      const parsed = parseReceiptOcrText(trimmed, {
+        bookId: activeBook?.id ?? '',
+        wallets,
+        categories,
+        transactions,
+        defaultDate: todayIsoLocal(),
+        defaultTime: currentTimeLocal(),
+        source: 'paste',
+        sourceLabel: 'Scan Struk',
+      });
+
+      const resolvedType: 'expense' | 'income' = parsed.type === 'income' ? 'income' : 'expense';
+      const matchingCats = categories.filter((c) => !c.isArchived && c.type === resolvedType);
+
+      if (snapshotUrl) {
+        setPreviewUrl(snapshotUrl);
+      }
+      setOcrEngineLabel(engine === 'mlkit-android' ? 'ML Kit Perangkat' : 'Tesseract Lokal');
+      setParsedResult(parsed);
+      setTxType(resolvedType);
+      setAmountText(parsed.amount > 0 ? formatNumberInput(String(parsed.amount)) : '');
+      setNote(parsed.note);
+      setDate(parsed.date);
+      setTime(parsed.time);
+      setWalletId(parsed.walletId || wallets[0]?.id || '');
+      setCategoryId(parsed.categoryId || matchingCats[0]?.id || '');
+      categoryManualRef.current = false;
+      setShowRawText(false);
+      setStage('review');
+    },
+    [activeBook?.id, categories, transactions, wallets],
+  );
+
+  const handleNativeAndroidScan = async (source: 'camera' | 'gallery') => {
+    const sessionId = ++scanSessionRef.current;
+    stopCameraStream();
+    setScanError(null);
+    setCameraError(null);
+    setPreviewUrl(null);
+    setStage('scanning');
+    setProgress({
+      status:
+        source === 'camera'
+          ? 'Membuka kamera HP dan menyiapkan ML Kit...'
+          : 'Memilih foto struk dari galeri...',
+      percent: 25,
+    });
+
+    const res =
+      source === 'camera'
+        ? await captureReceiptPhotoNative()
+        : await pickReceiptGalleryNative();
+
+    if (scanSessionRef.current !== sessionId) return;
+
+    if (res.status === 'cancelled') {
+      setStage('capture');
+      return;
+    }
+    if (res.status === 'permission-denied' || res.status === 'error' || res.status === 'no-text') {
+      setScanError(
+        res.message ||
+          'Teks struk belum terbaca. Pastikan foto tajam, terang, dan area total terlihat penuh.',
+      );
+      setStage('capture');
+      return;
+    }
+
+    setProgress({ status: 'Menyusun baris dan nominal struk...', percent: 92 });
+    applyParsedOcrResult(res.text, 'mlkit-android', res.previewDataUrl);
+  };
+
+  const runOcrOnRgbCanvas = useCallback(
+    async (rgbCanvas: HTMLCanvasElement, snapshotDataUrl: string) => {
       const sessionId = ++scanSessionRef.current;
       stopCameraStream();
       setPreviewUrl(snapshotDataUrl);
@@ -164,33 +262,14 @@ export function ReceiptScanSheet() {
       setProgress({ status: 'Menyiapkan gambar struk...', percent: 8 });
 
       try {
-        const ocr = await recognizeReceiptCanvas(canvas, (p) => {
+        const ocr = await recognizeReceiptCanvas(rgbCanvas, (p) => {
           if (scanSessionRef.current === sessionId) {
             setProgress(p);
           }
         });
         if (scanSessionRef.current !== sessionId) return;
 
-        const parsed = parseReceiptOcrText(ocr.text, {
-          bookId: activeBook?.id ?? '',
-          wallets,
-          categories,
-          transactions,
-          defaultDate: todayIsoLocal(),
-          defaultTime: currentTimeLocal(),
-          source: 'paste',
-          sourceLabel: 'Scan Struk',
-        });
-
-        setOcrEngineLabel(ocr.engine === 'mlkit-android' ? 'ML Kit Perangkat' : 'Tesseract Lokal');
-        setParsedResult(parsed);
-        setAmountText(parsed.amount > 0 ? formatNumberInput(String(parsed.amount)) : '');
-        setNote(parsed.note);
-        setDate(parsed.date);
-        setTime(parsed.time);
-        setWalletId(parsed.walletId || wallets[0]?.id || '');
-        setCategoryId(parsed.categoryId || expenseCategories[0]?.id || '');
-        setStage('review');
+        applyParsedOcrResult(ocr.text, ocr.engine, snapshotDataUrl);
       } catch (err) {
         if (scanSessionRef.current !== sessionId) return;
         setScanError(
@@ -201,7 +280,7 @@ export function ReceiptScanSheet() {
         setStage('capture');
       }
     },
-    [activeBook?.id, categories, expenseCategories, stopCameraStream, transactions, wallets],
+    [applyParsedOcrResult, stopCameraStream],
   );
 
   const handleCaptureFromVideo = async () => {
@@ -210,13 +289,9 @@ export function ReceiptScanSheet() {
       setCameraError('Kamera belum siap menangkap gambar. Coba lagi sebentar.');
       return;
     }
-    const processed = preprocessReceiptCanvas(video);
-    const previewCanvas = document.createElement('canvas');
-    const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
-    previewCanvas.width = Math.round(video.videoWidth * scale);
-    previewCanvas.height = Math.round(video.videoHeight * scale);
-    previewCanvas.getContext('2d')?.drawImage(video, 0, 0, previewCanvas.width, previewCanvas.height);
-    await runOcrOnCanvas(processed, previewCanvas.toDataURL('image/jpeg', 0.8));
+    const rgbCanvas = renderRgbReceiptCanvas(video, 2200);
+    const previewCanvas = renderRgbReceiptCanvas(video, 640);
+    await runOcrOnRgbCanvas(rgbCanvas, previewCanvas.toDataURL('image/jpeg', 0.8));
   };
 
   const handleFilePicked = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -225,15 +300,37 @@ export function ReceiptScanSheet() {
     if (!file) return;
     try {
       const img = await loadImageFileToElement(file);
-      const processed = preprocessReceiptCanvas(img);
-      const previewCanvas = document.createElement('canvas');
-      const scale = Math.min(1, 640 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-      previewCanvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-      previewCanvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-      previewCanvas.getContext('2d')?.drawImage(img, 0, 0, previewCanvas.width, previewCanvas.height);
-      await runOcrOnCanvas(processed, previewCanvas.toDataURL('image/jpeg', 0.8));
+      const rgbCanvas = renderRgbReceiptCanvas(img, 2400);
+      const previewCanvas = renderRgbReceiptCanvas(img, 640);
+      await runOcrOnRgbCanvas(rgbCanvas, previewCanvas.toDataURL('image/jpeg', 0.8));
     } catch (err) {
       setScanError(err instanceof Error ? err.message : 'Gagal memuat foto struk.');
+    }
+  };
+
+  const handleReviewNoteChange = (nextNote: string) => {
+    setNote(nextNote);
+    if (categoryManualRef.current) return;
+    const cleaned = cleanTransactionName(nextNote, '');
+    if (cleaned.length < 2) return;
+    const inferred = inferCategoryId(cleaned, txType, categories, transactions);
+    if (inferred) {
+      setCategoryId(inferred);
+    }
+  };
+
+  const handleSwitchType = (nextType: 'expense' | 'income') => {
+    setTxType(nextType);
+    categoryManualRef.current = false;
+    const cleaned = cleanTransactionName(note, '');
+    const inferred = inferCategoryId(
+      cleaned || parsedResult?.rawText || '',
+      nextType,
+      categories,
+      transactions,
+    );
+    if (inferred) {
+      setCategoryId(inferred);
     }
   };
 
@@ -250,16 +347,17 @@ export function ReceiptScanSheet() {
       return;
     }
     setScanError(null);
+    const cleanNote = note.trim() ? cleanTransactionName(note, note.trim()) : 'Struk Belanja';
     const saved = await saveAction.run(async () => {
       await saveTransaction({
-        type: 'expense',
+        type: txType as TransactionType,
         amount,
         walletId,
         toWalletId: null,
         categoryId: categoryId || null,
         date,
         time,
-        note: note.trim() || 'Struk Belanja',
+        note: cleanNote,
         adminFee: 0,
       });
       return true;
@@ -273,7 +371,9 @@ export function ReceiptScanSheet() {
   const handleSendToQueue = async () => {
     if (saveAction.busy) return;
     const amount = parseNumberInput(amountText);
-    const line = `${note.trim() || 'Struk Belanja'} ${amount > 0 ? `Rp${amount}` : ''}`.trim();
+    const cleanNote = note.trim() ? cleanTransactionName(note, note.trim()) : 'Struk Belanja';
+    const prefix = txType === 'income' ? 'uang masuk ' : '';
+    const line = `${prefix}${cleanNote} ${amount > 0 ? `Rp${amount}` : ''}`.trim();
     if (amount <= 0) {
       setScanError('Nominal belum terisi. Lengkapi nominal sebelum masuk ke antrean.');
       return;
@@ -294,6 +394,8 @@ export function ReceiptScanSheet() {
     setReceiptScanOpen(false);
   };
 
+  const currentAmountValue = parseNumberInput(amountText);
+
   return (
     <BottomSheet
       open={receiptScanOpen}
@@ -302,7 +404,7 @@ export function ReceiptScanSheet() {
       title="Scan Struk Otomatis"
       subtitle="OCR lokal di perangkat, foto struk tidak dikirim ke server"
     >
-      {/* Hidden native camera & gallery file inputs */}
+      {/* Hidden browser camera & gallery file inputs (Web / PWA path) */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -323,7 +425,7 @@ export function ReceiptScanSheet() {
 
       {stage === 'capture' ? (
         <div className="flex flex-col gap-4">
-          {cameraActive ? (
+          {!nativeAndroid && cameraActive ? (
             <div className="relative overflow-hidden rounded-[22px] bg-black aspect-[3/4] max-h-[340px] border border-[var(--taksa-border-subtle)]">
               <video
                 ref={videoRef}
@@ -332,7 +434,6 @@ export function ReceiptScanSheet() {
                 autoPlay
                 className="w-full h-full object-cover"
               />
-              {/* Subtle corner receipt alignment frame */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-6 rounded-2xl border-2 border-dashed border-white/65 shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]"
@@ -360,41 +461,63 @@ export function ReceiptScanSheet() {
               <span className="w-14 h-14 rounded-full bg-[#8538FD]/14 text-primary flex items-center justify-center">
                 <Camera size={26} weight="duotone" aria-hidden="true" />
               </span>
-              <div className="flex flex-col gap-1 max-w-[280px]">
+              <div className="flex flex-col gap-1 max-w-[290px]">
                 <p className="text-sm font-semibold text-ink">Pindai Struk Belanja atau QRIS</p>
                 <p className="text-xs text-muted leading-relaxed">
-                  Arahkan kamera ke area total belanja di tempat terang. Nama toko, total, dan tanggal dibaca otomatis di perangkat.
+                  Foto tegak lurus di tempat terang agar nama toko, daftar barang, dan total terbaca akurat di perangkat.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void startLiveCamera()}
-                className="taksa-cta-pill min-h-[46px] px-5 rounded-full text-xs font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform"
-              >
-                <Camera size={16} weight="bold" aria-hidden="true" />
-                Nyalakan Kamera Langsung
-              </button>
+              {nativeAndroid ? (
+                <button
+                  type="button"
+                  onClick={() => void handleNativeAndroidScan('camera')}
+                  className="taksa-cta-pill min-h-[46px] px-5 rounded-full text-xs font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform"
+                >
+                  <Camera size={16} weight="bold" aria-hidden="true" />
+                  Foto Struk dengan Kamera HP
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void startLiveCamera()}
+                  className="taksa-cta-pill min-h-[46px] px-5 rounded-full text-xs font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform"
+                >
+                  <Camera size={16} weight="bold" aria-hidden="true" />
+                  Nyalakan Kamera Langsung
+                </button>
+              )}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5">
+          {nativeAndroid ? (
             <button
               type="button"
-              onClick={() => cameraInputRef.current?.click()}
-              className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD]/50 inline-flex items-center justify-center gap-2 active:scale-[0.98]"
-            >
-              <Camera size={16} weight="duotone" aria-hidden="true" />
-              Kamera Bawaan HP
-            </button>
-            <button
-              type="button"
-              onClick={() => galleryInputRef.current?.click()}
-              className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD]/50 inline-flex items-center justify-center gap-2 active:scale-[0.98]"
+              onClick={() => void handleNativeAndroidScan('gallery')}
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD]/50 inline-flex items-center justify-center gap-2 active:scale-[0.98]"
             >
               <ImageSquare size={16} weight="duotone" aria-hidden="true" />
-              Pilih dari Galeri
+              Pilih Foto Struk / Screenshot dari Galeri
             </button>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD]/50 inline-flex items-center justify-center gap-2 active:scale-[0.98]"
+              >
+                <Camera size={16} weight="duotone" aria-hidden="true" />
+                Kamera Bawaan HP
+              </button>
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="min-h-[48px] px-3.5 rounded-2xl bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-semibold text-ink hover:border-[#8538FD]/50 inline-flex items-center justify-center gap-2 active:scale-[0.98]"
+              >
+                <ImageSquare size={16} weight="duotone" aria-hidden="true" />
+                Pilih dari Galeri
+              </button>
+            </div>
+          )}
 
           {cameraError ? (
             <p role="status" className="text-xs text-muted bg-surface-alt rounded-xl px-3.5 py-2.5">
@@ -467,10 +590,10 @@ export function ReceiptScanSheet() {
                 </p>
                 <p className="text-[11px] text-muted truncate">
                   {parsedResult.confidence === 'high'
-                    ? 'Total struk terdeteksi. Periksa sekilas lalu simpan.'
+                    ? 'Total struk terdeteksi akurat. Periksa sekilas lalu simpan.'
                     : parsedResult.confidence === 'medium'
                       ? 'Perkiraan nominal ditemukan. Pastikan angkanya sesuai.'
-                      : 'Nominal tidak terbaca jelas. Silakan ketik nominal manual.'}
+                      : 'Nominal tidak terbaca jelas. Ketik nominal total secara manual.'}
                 </p>
               </div>
             </div>
@@ -487,8 +610,37 @@ export function ReceiptScanSheet() {
             </button>
           </div>
 
-          <div>
-            <label htmlFor="scan-amount" className="block text-xs text-muted mb-1">
+          <div
+            role="tablist"
+            aria-label="Jenis transaksi struk"
+            className="grid grid-cols-2 gap-1 p-1 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)]"
+          >
+            {(
+              [
+                { id: 'expense', label: 'Pengeluaran' },
+                { id: 'income', label: 'Pemasukan' },
+              ] as const
+            ).map((opt) => {
+              const active = txType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleSwitchType(opt.id)}
+                  className={`min-h-[36px] rounded-full text-xs font-semibold transition-colors ${
+                    active ? 'bg-ink text-bg' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="scan-amount" className="block text-xs text-muted">
               Total Nominal ({currency})
             </label>
             <input
@@ -504,20 +656,60 @@ export function ReceiptScanSheet() {
               placeholder="0"
               className="w-full min-h-[48px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-lg font-semibold taksa-num text-ink focus:outline-none focus:border-[#8538FD]"
             />
+            {parsedResult.candidateAmounts.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] text-muted">Angka lain di struk:</span>
+                {parsedResult.candidateAmounts.map((val) => {
+                  const selected = currentAmountValue === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        setAmountText(formatNumberInput(String(val)));
+                        setScanError(null);
+                      }}
+                      className={`min-h-[28px] px-2.5 rounded-full text-[11px] font-medium taksa-num border transition-colors ${
+                        selected
+                          ? 'bg-[#8538FD]/16 border-[#8538FD] text-primary'
+                          : 'bg-surface-alt border-[var(--taksa-border-subtle)] text-muted hover:text-ink'
+                      }`}
+                    >
+                      {formatMoney(val, currency)}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
-          <div>
-            <label htmlFor="scan-note" className="block text-xs text-muted mb-1">
-              Merchant / Catatan
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="scan-note" className="block text-xs text-muted">
+              Nama barang / toko
             </label>
             <input
               id="scan-note"
               type="text"
               value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Misal: Indomaret"
+              onChange={(e) => handleReviewNoteChange(e.target.value)}
+              placeholder="Misal: Indomaret atau Kopi susu"
               className="w-full min-h-[46px] rounded-xl bg-surface-alt border border-[var(--taksa-border-subtle)] px-3.5 text-sm text-ink focus:outline-none focus:border-[#8538FD]"
             />
+            {parsedResult.detectedItems.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] text-muted">Barang terbaca:</span>
+                {parsedResult.detectedItems.slice(0, 3).map((item, idx) => (
+                  <button
+                    key={`${item.name}-${idx}`}
+                    type="button"
+                    onClick={() => handleReviewNoteChange(item.name)}
+                    className="min-h-[28px] px-2.5 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-[11px] text-muted hover:text-ink hover:border-[#8538FD]/50 transition-colors truncate max-w-[170px]"
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -549,8 +741,11 @@ export function ReceiptScanSheet() {
                 label="Kategori"
                 sheetTitle="Pilih Kategori"
                 value={categoryId}
-                onChange={setCategoryId}
-                options={expenseCategories.map((c) => ({
+                onChange={(val) => {
+                  categoryManualRef.current = true;
+                  setCategoryId(val);
+                }}
+                options={activeCategories.map((c) => ({
                   value: c.id,
                   label: c.name,
                   icon: <CategoryIcon name={c.icon} size={16} color={c.color} />,
