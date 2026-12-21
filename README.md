@@ -23,16 +23,16 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-18181B?style=flat-square&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/Capacitor-8_Android-18181B?style=flat-square&logo=capacitor&logoColor=119EFF" alt="Capacitor 8 Android" />
   <img src="https://img.shields.io/badge/Storage-IndexedDB_Local-18181B?style=flat-square" alt="IndexedDB Local-First" />
-  <img src="https://img.shields.io/badge/Vitest-61%2F61_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 61 of 61 Passed" />
+  <img src="https://img.shields.io/badge/Vitest-66%2F66_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 66 of 66 Passed" />
   <img src="https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square" alt="MIT License" />
 </p>
 
 <p>
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.1/Taksa-v0.2.1.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.1_(45.95_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.1 Pre-release APK" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.2/Taksa-v0.2.2.apk">
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.2_(45.95_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.2 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.1">
-    <img src="https://img.shields.io/badge/Pre--release-v0.2.1_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.1" />
+  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.2">
+    <img src="https://img.shields.io/badge/Pre--release-v0.2.2_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.2" />
   </a>
 </p>
 
@@ -50,9 +50,9 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </div>
 
 > [!NOTE]
-> **Pre-release `v0.2.1` (`versionCode 201`, `45.95 MB`):** Adds native Android `RECORD_AUDIO` runtime permission flow & native-first Indonesian voice capture, **2 adaptive Light/Dark Android Home Screen Widgets** (`4x2` Balance & Quick Entry with privacy toggle + `4x1` Quick Action Bar, with 1-tap pinning in Settings), and automatic WebView Service Worker cache cleanup on APK upgrades, building on bundled offline Google ML Kit OCR, 1-tap Presets, Payday Cycles, Subscription Audit, Realtime `XAU/IDR` Watchlist, Android `BiometricPrompt`, Offline `AlarmManager` Reminders, and App Shortcuts.
-> **SHA-256 (`Taksa-v0.2.1.apk`):** `26245246C2AC8351D36E1BB611644A0C023AC43256D865BC44A3C4ADB483C524`
-> **Upgrading:** Users on `v0.2.0` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.1.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
+> **Pre-release `v0.2.2` (`versionCode 202`, `45.95 MB`):** Upgrades smart entry and manual forms to store **clean item/transaction-only names** (stripping direction/action boilerplate such as `uang keluar`, `uang masuk`, `beli`, `bayar`, `terima` while automatically classifying type, category, and wallet), adds automatic category selection from item name in the manual form, and upgrades microphone capture to **continuous manual-stop mode** on both Android (`SpeechRecognizer`) and Web Speech API so recording stays active across pauses until the user taps **Stop**. Retains Play Protect-clean packaging, 2 adaptive Light/Dark Android Home Screen Widgets, offline ML Kit OCR, and OTA updates.
+> **SHA-256 (`Taksa-v0.2.2.apk`):** `A193F63DA4F71C44748D678452B230BC3D78AFDED09A20EDE4F71E82992E567F`
+> **Upgrading:** Users on `v0.2.0` or `v0.2.1` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.2.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
 
 ---
 
@@ -107,8 +107,8 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 ## Core Capabilities
 
 ### Fast Entry: Quick-Chat, Voice-to-Ledger, 1-Tap Presets &amp; Numpad
-- **Natural Indonesian Multi-Item Parser (`src/data/smartParser.ts`):** Type or paste lines such as `kopi 25rb gopay, parkir 2rb tunai` or `gaji masuk 8,5jt` to detect multiple items, decimal-comma shorthand (`rb`, `k`, `jt`), wallets, and categories in one pass.
-- **Voice-to-Ledger (`src/utils/voiceLedger.ts`, `TaksaDevicePlugin.java`):** Speak directly in Indonesian (`id-ID`) from the Home screen, Quick Add sheet, or Android Home Screen Widget. On Android APK, triggers the native `RECORD_AUDIO` runtime permission prompt and launches native `RecognizerIntent` (with `SpeechRecognizer` service fallback and Android 11+ `<queries>` visibility) first; uses Web Speech API in desktop/mobile browsers, with spoken-number normalization (`tiga puluh ribu` -> `30000`, `delapan koma lima juta` -> `8,5jt`).
+- **Natural Indonesian Multi-Item Parser (`src/data/smartParser.ts`):** Type or speak lines such as `uang keluar beli bensin pertamax 30rb gopay`, `kopi 25rb, parkir 2rb tunai`, or `gaji 8,5jt bni` to extract clean item/transaction-only names (`Bensin pertamax`, `Kopi`, `Gaji`) while automatically classifying type, category, and wallet in one pass.
+- **Continuous Manual-Stop Voice-to-Ledger (`src/utils/voiceLedger.ts`, `TaksaDevicePlugin.java`):** Speak directly in Indonesian (`id-ID`) from the Home screen, Quick Add sheet, or Android Home Screen Widget. On Android APK, triggers the native `RECORD_AUDIO` runtime permission prompt and runs in-app continuous `SpeechRecognizer` (accumulating speech across pauses with live preview until the user taps **Stop**, with `RecognizerIntent` fallback); uses continuous Web Speech API in browsers with spoken-number normalization (`tiga puluh ribu` -> `30000`, `delapan koma lima juta` -> `8,5jt`).
 - **1-Tap Quick Presets (`src/data/quickPresets.ts`, `QuickPresetsSheet.tsx`):** Customizable instant-log chips for frequent small purchases (such as Parking, Coffee, Water Gallon, Fuel) with full CRUD and real soft-delete undo (`UndoToast.tsx`).
 - **Arithmetic Numpad (`QuickNumpad.tsx`):** Built-in calculator keypad (`evaluateQuickMath`) for splitting bills or summing receipts inside the entry form.
 
@@ -153,22 +153,22 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Verify the Sideloaded APK
 
-After downloading `Taksa-v0.2.1.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.1), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.1/SHA256SUMS.txt) or [public/version.json](./public/version.json):
+After downloading `Taksa-v0.2.2.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.2), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.2/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\Taksa-v0.2.1.apk -Algorithm SHA256
+Get-FileHash .\Taksa-v0.2.2.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum Taksa-v0.2.1.apk
+sha256sum Taksa-v0.2.2.apk
 ```
 
-Expected digest (`v0.2.1`):
+Expected digest (`v0.2.2`):
 
 ```text
-26245246C2AC8351D36E1BB611644A0C023AC43256D865BC44A3C4ADB483C524
+A193F63DA4F71C44748D678452B230BC3D78AFDED09A20EDE4F71E82992E567F
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
@@ -182,7 +182,7 @@ Installed Android devices can check for newer releases directly from the **Setti
   [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
           |
           v
-  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201)
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.0 -> 200, 0.2.1 -> 201, 0.2.2 -> 202)
           |
           v
   [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,

@@ -1,13 +1,13 @@
 {
-  "version": "0.2.1",
-  "versionCode": 201,
-  "tag": "v0.2.1",
+  "version": "0.2.2",
+  "versionCode": 202,
+  "tag": "v0.2.2",
   "prerelease": true,
-  "apkName": "Taksa-v0.2.1.apk",
-  "apkSizeBytes": 48180901,
-  "apkSha256": "26245246C2AC8351D36E1BB611644A0C023AC43256D865BC44A3C4ADB483C524",
-  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.1/Taksa-v0.2.1.apk",
-  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.1",
-  "publishedAt": "2026-12-21T10:39:33Z",
-  "notes": "Pre-release Taksa v0.2.1: APK bersih ramah Play Protect (lepas BIND_NOTIFICATION_LISTENER_SERVICE, Bagikan ke Taksa & Tempel Teks tetap aktif), perbaikan popup izin mikrofon bawaan Android (RECORD_AUDIO), 2 Widget Layar Beranda Android (Saldo 4x2 & Pintasan Cepat 4x1), serta pembersih cache Service Worker WebView."
+  "apkName": "Taksa-v0.2.2.apk",
+  "apkSizeBytes": 48184997,
+  "apkSha256": "A193F63DA4F71C44748D678452B230BC3D78AFDED09A20EDE4F71E82992E567F",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.2/Taksa-v0.2.2.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.2",
+  "publishedAt": "2026-12-21T11:14:48Z",
+  "notes": "Pre-release Taksa v0.2.2: nama transaksi kini bersih hanya nama barang atau nama transaksi (frase arah/aksi seperti uang keluar, uang masuk, beli, bayar otomatis dipilah aplikasi ke jenis dan kategori), klasifikasi kategori otomatis di formulir manual, serta mode mikrofon manual-stop yang terus merekam lintas jeda sampai tombol Stop diketuk."
 }
