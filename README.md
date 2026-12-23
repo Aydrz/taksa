@@ -23,16 +23,16 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-18181B?style=flat-square&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/Capacitor-8_Android-18181B?style=flat-square&logo=capacitor&logoColor=119EFF" alt="Capacitor 8 Android" />
   <img src="https://img.shields.io/badge/Storage-IndexedDB_Local-18181B?style=flat-square" alt="IndexedDB Local-First" />
-  <img src="https://img.shields.io/badge/Vitest-81%2F81_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 81 of 81 Passed" />
+  <img src="https://img.shields.io/badge/Vitest-82%2F82_Pass-15803D?style=flat-square&logo=vitest&logoColor=FFFFFF" alt="Vitest 82 of 82 Passed" />
   <img src="https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square" alt="MIT License" />
 </p>
 
 <p>
-  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.4.2/Taksa-v0.2.4.2.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.4.2_(45.99_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.4.2 Pre-release APK" />
+  <a href="https://github.com/Aydrz/taksa/releases/download/v0.2.4.3/Taksa-v0.2.4.3.apk">
+    <img src="https://img.shields.io/badge/Download_APK-Taksa_v0.2.4.3_(45.99_MB)-8538FD?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download Taksa v0.2.4.3 Pre-release APK" />
   </a>
-  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.4.2">
-    <img src="https://img.shields.io/badge/Pre--release-v0.2.4.2_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.4.2" />
+  <a href="https://github.com/Aydrz/taksa/releases/tag/v0.2.4.3">
+    <img src="https://img.shields.io/badge/Pre--release-v0.2.4.3_%2B_SHA256-18181B?style=for-the-badge&logo=github&logoColor=FFFFFF" alt="GitHub Pre-release v0.2.4.3" />
   </a>
 </p>
 
@@ -50,9 +50,9 @@ Books, wallets, transactions, budgets, recurring audits, savings goals, debt rec
 </div>
 
 > [!NOTE]
-> **Pre-release `v0.2.4.2` (`versionCode 2042`, `45.99 MB`):** Adds **Offline Auto-Backup JSON to Device Folder** via Android Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`, zero cloud, Play Protect-clean, survives app uninstall) plus Desktop File System Access fallback. Automatically writes `taksa-autobackup-latest.json` and rolling daily snapshots (`3/7/14/30` days) with debounced save on changes and background flush, plus 1-tap **Backup Sekarang** and **Pulihkan Folder** in Settings. Builds directly on `v0.2.4` Pure Cashflow Planning (`Rencana Arus Kas`) and 24K (99.9%) Gold Gram Investment Wallets.
-> **SHA-256 (`Taksa-v0.2.4.2.apk`):** `C6FF72DFFAEABB3C5CA7826CCDCDEFFD4FC8B99EACC3A6FE047B51F61BF58D6F`
-> **Upgrading:** Users on `v0.2.0` to `v0.2.4` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.4.2.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
+> **Pre-release `v0.2.4.3` (`versionCode 2043`, `45.99 MB`):** Adds **Atomic Cross-Book Transfers (`Transfer Antar Buku Kas`)** so users who separate books (for example `Belanja` and `Tabungan`) can move funds directly between wallets across same-currency books in one atomic transaction, with bidirectional edit support, 5-second Undo rollback across both books, clear `Antar Buku` direction labels in Home, History, CSV, and Print reports, and full backward compatibility with JSON v1 Backup/Restore and Auto-Backup. Builds directly on `v0.2.4.2` Offline Auto-Backup JSON (Android SAF), `v0.2.4` Pure Cashflow Planning (`Rencana Arus Kas`), and 24K (99.9%) Gold Gram Investment Wallets.
+> **SHA-256 (`Taksa-v0.2.4.3.apk`):** `7B32394CA12D876F8384A3B8EA5DE02F0DB625E26EBB12769C92B14865E1AE14`
+> **Upgrading:** Users on `v0.2.0` to `v0.2.4.2` can upgrade in-place via Settings -> **Cek Pembaruan** (OTA) or sideload `Taksa-v0.2.4.3.apk` directly without losing data. If upgrading from `v0.1.0`, export a JSON backup in Settings before uninstalling `v0.1.0` because `v0.2.x` uses the permanent CI release signing key.
 
 ---
 
@@ -123,7 +123,7 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 - **Goals, Debts &amp; Print Reports:** Savings goals with `Sisa X bln` completion estimates and 1-tap prefilled deposits (`GoalsPage.tsx`), receivable/payable partial-payment tracking (`DebtsPage.tsx`), interactive cashflow charts (`CashflowAreaChart.tsx`), and print-ready monthly statements (`PrintReportView.tsx` + `src/styles/print.css`).
 
 ### Multi-Book Ledger, 38 Wallet Identities, 24K Gold Gram &amp; Live Market Watchlist
-- **Multi-Book &amp; Dual-Currency Ledger:** Separate personal, household, savings, or side-business books (`IDR` / `USD`) with atomic Dexie `rw` transactions (`createBook`, `updateBook`, `deleteBook`).
+- **Multi-Book, Dual-Currency &amp; Cross-Book Atomic Transfers:** Separate personal, household, savings, or side-business books (`IDR` / `USD`) with atomic Dexie `rw` transactions (`createBook`, `updateBook`, `deleteBook`) and paired **Cross-Book Transfers** (`transferGroupId`, `fromBookId`, `toBookId`) across same-currency books with bidirectional editing, 5-second cross-book Undo, and exact admin-fee accounting without distorting monthly income/expense totals.
 - **Wallet Deck, 24K (99.9%) Gold Grams &amp; Local Card Identities:** Built-in catalog of **38** wallet identities backed by **58** local assets under `public/logos/` (`41` providers including `Emas 24K (99,9%)`, `13` badges, `4` networks: `GPN`, `VISA`, `Mastercard`, `QRIS`), optional gram-based **24K (99.9%)** valuation (`goldValuation.ts`) auto-calculated from live/cached `XAU/IDR` spot with 1-tap **Sinkron Spot**, editable initial balances, atomic transfers (`asyncLock.ts`), and custom square logo upload (`imageResize.ts`).
 - **Live `XAU/IDR` &amp; Customizable Market Watchlist (`MarketWatchlistCard.tsx`, `src/data/marketService.ts`):** Displays pinned spot gold (`XAU/IDR` per gram) alongside user-selected `Metal`, `FX`, and `Crypto` tickers fetched from free keyless public APIs (`api.gold-api.com`, `open.er-api.com`, `api.coingecko.com`) with local offline caching.
 
@@ -154,22 +154,22 @@ Captured on `v0.2.0` (`Adwaita Sans` + `Google Sans Flex Variable`). The applica
 
 ### Verify the Sideloaded APK
 
-After downloading `Taksa-v0.2.4.2.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.4.2), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.4.2/SHA256SUMS.txt) or [public/version.json](./public/version.json):
+After downloading `Taksa-v0.2.4.3.apk` from [GitHub Releases](https://github.com/Aydrz/taksa/releases/tag/v0.2.4.3), verify its `SHA-256` checksum against [SHA256SUMS.txt](https://github.com/Aydrz/taksa/releases/download/v0.2.4.3/SHA256SUMS.txt) or [public/version.json](./public/version.json):
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\Taksa-v0.2.4.2.apk -Algorithm SHA256
+Get-FileHash .\Taksa-v0.2.4.3.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum Taksa-v0.2.4.2.apk
+sha256sum Taksa-v0.2.4.3.apk
 ```
 
-Expected digest (`v0.2.4.2`):
+Expected digest (`v0.2.4.3`):
 
 ```text
-C6FF72DFFAEABB3C5CA7826CCDCDEFFD4FC8B99EACC3A6FE047B51F61BF58D6F
+7B32394CA12D876F8384A3B8EA5DE02F0DB625E26EBB12769C92B14865E1AE14
 ```
 
 ### In-App Updater Flow (`TaksaUpdaterPlugin.java`)
@@ -183,7 +183,7 @@ Installed Android devices can check for newer releases directly from the **Setti
   [2] appUpdater.ts queries GitHub Releases API (supports Pre-releases & version.json fallback)
           |
           v
-  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.4 -> 204, 0.2.4.2 -> 2042, 0.2.5 -> 2050)
+  [3] Compares SemVer tag & monotonic Android versionCode (0.1.0 -> 100, 0.2.4 -> 204, 0.2.4.2 -> 2042, 0.2.4.3 -> 2043, 0.2.5 -> 2050)
           |
           v
   [4] Native plugin downloads APK from allowlisted github.com / release-assets hosts,
@@ -199,8 +199,8 @@ Installed Android devices can check for newer releases directly from the **Setti
 
 - **Frontend:** React `19.1`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1`, `@phosphor-icons/react` `2.1`, self-hosted `Adwaita Sans` (`@fontsource/adwaita-sans`) + `Google Sans Flex Variable` (`@fontsource-variable/google-sans-flex`)
 - **Local Persistence, OCR &amp; Validation:** Dexie `4.0` (IndexedDB), `Zod` `3.24`, `tesseract.js` `7.0` (Web fallback), Google ML Kit Text Recognition `16.0.1` (Android native offline OCR)
-- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **90** precache entries at `2571.40 KiB`, Web/PWA only; disabled on native Capacitor WebView with automatic stale cache cleanup on APK upgrades) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
-- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**81/81** unit tests across **15** test files)
+- **PWA &amp; Native Android:** `vite-plugin-pwa` (`generateSW`, **90** precache entries at `2581.25 KiB`, Web/PWA only; disabled on native Capacitor WebView with automatic stale cache cleanup on APK upgrades) + Capacitor `8.6` (`id.taksa.app`, `minSdkVersion 24`, `compileSdkVersion 36`, `targetSdkVersion 36`, `androidx.biometric:biometric:1.1.0`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/status-bar`)
+- **Automated Verification:** Vitest `3.2` + `fake-indexeddb` (**82/82** unit tests across **15** test files)
 
 ---
 
@@ -241,8 +241,8 @@ taksa/
 │   ├── pages/                   Home, Wallets, History, Budget, Plans, Goals, Debts, Recurring, Settings, More
 │   ├── styles/                  Tailwind v4 setup, color/motion/font tokens, print stylesheet
 │   ├── types/                   TypeScript domain entities
-│   └── utils/                   Async locks, currency/date formatters, image resizer, motion math, OCR, voice & Android bridges
-└── tests/unit/                  15 Vitest unit test suites (81 tests)
+│   └── utils/                   Async locks, currency/date formatters, transferDisplay, image resizer, motion math, OCR, voice & Android bridges
+└── tests/unit/                  15 Vitest unit test suites (82 tests)
 ```
 
 ---
