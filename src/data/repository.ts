@@ -24,6 +24,7 @@ export interface CreateTransactionInput {
   amount: number;
   walletId: string;
   toWalletId?: string | null;
+  toBookId?: string | null;
   adminFee?: number;
   categoryId?: string | null;
   date: string;
@@ -121,6 +122,7 @@ export interface FinanceRepository {
   deleteBook(id: string): Promise<void>;
 
   listWallets(bookId: string, includeArchived?: boolean): Promise<Wallet[]>;
+  listAllWallets(includeArchived?: boolean): Promise<Wallet[]>;
   createWallet(input: CreateWalletInput): Promise<Wallet>;
   updateWallet(
     id: string,
@@ -138,6 +140,7 @@ export interface FinanceRepository {
   updateCategory(id: string, patch: Partial<Pick<Category, 'name' | 'icon' | 'color' | 'isArchived'>>): Promise<Category>;
 
   listTransactions(bookId: string, includeDeleted?: boolean): Promise<Transaction[]>;
+  getTransferPeerFee(transferGroupId: string): Promise<number>;
   createTransaction(input: CreateTransactionInput): Promise<Transaction>;
   updateTransaction(id: string, patch: Partial<CreateTransactionInput>): Promise<Transaction>;
   softDeleteTransaction(id: string): Promise<Transaction>;

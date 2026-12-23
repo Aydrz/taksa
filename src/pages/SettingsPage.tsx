@@ -52,7 +52,7 @@ export function SettingsPage() {
   const {
     settings,
     activeBook,
-    wallets,
+    allBooksWallets,
     categories,
     transactions,
     pendingCaptures,
@@ -216,7 +216,7 @@ export function SettingsPage() {
   const handleExportCsv = async () => {
     await exportCsvAction.run(async () => {
       try {
-        const csv = buildTransactionsCsv(transactions, wallets, categories, true);
+        const csv = buildTransactionsCsv(transactions, allBooksWallets, categories, true);
         const slug = (activeBook?.name ?? 'taksa').toLowerCase().replace(/[^a-z0-9]+/g, '-');
         await triggerFileDownload(`taksa-${slug}-${selectedMonth}.csv`, csv, 'text/csv;charset=utf-8;');
         notify(isNativeAndroid() ? 'Berkas CSV siap disimpan atau dibagikan.' : 'Berkas CSV berhasil diunduh.');

@@ -13,6 +13,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { currentTimeLocal, DEFAULT_CATEGORY_TEMPLATES, todayIsoLocal } from '../../data/defaultSeeds';
+import { financeRepository } from '../../data/indexedDbRepository';
 import {
   cleanTransactionName,
   evaluateQuickMath,
@@ -61,7 +62,9 @@ export function QuickAddSheet() {
     editingTransaction,
     consumeQuickAddAutoVoice,
     closeQuickAdd,
+    books,
     wallets,
+    allBooksWallets,
     categories,
     transactions,
     activeBook,
@@ -79,6 +82,8 @@ export function QuickAddSheet() {
   const [mathExpr, setMathExpr] = useState('');
   const [showNumpad, setShowNumpad] = useState(false);
   const [walletId, setWalletId] = useState('');
+  const [fromBookId, setFromBookId] = useState('');
+  const [toBookId, setToBookId] = useState('');
   const [toWalletId, setToWalletId] = useState('');
   const [adminFeeText, setAdminFeeText] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -100,9 +105,15 @@ export function QuickAddSheet() {
   const isBusy = saveAction.busy || deleteAction.busy;
 
   const latestWalletsRef = useRef(wallets);
+  const latestAllBooksWalletsRef = useRef(allBooksWallets);
+  const latestBooksRef = useRef(books);
+  const latestActiveBookRef = useRef(activeBook);
   const latestCategoriesRef = useRef(categories);
   const latestTransactionsRef = useRef(transactions);
   latestWalletsRef.current = wallets;
+  latestAllBooksWalletsRef.current = allBooksWallets;
+  latestBooksRef.current = books;
+  latestActiveBookRef.current = activeBook;
   latestCategoriesRef.current = categories;
   latestTransactionsRef.current = transactions;
 
@@ -133,6 +144,10 @@ export function QuickAddSheet() {
   useEffect(() => {
     if (!quickAddOpen) return;
     const currentWallets = latestWalletsRef.current;
+    const allActiveAcrossBooks = latestAllBooksWalletsRef.current.filter((w) => !w.isArchived);
+    const currentBooks = latestBooksRef.current.filter((b) => !b.isArchived);
+    const currBook = latestActiveBookRef.current;
+    const currBookId = currBook?.id ?? '';
     const currentCategories = latestCategoriesRef.current;
     setFormError(null);
     setOpenPicker(null);
@@ -151,9 +166,43 @@ export function QuickAddSheet() {
       const formatted = formatNumberInput(String(editingTransaction.amount));
       setAmountText(formatted);
       setMathExpr(formatted);
+      const srcWalletObj = latestAllBooksWalletsRef.current.find(
+        (w) => w.id === editingTransaction.walletId,
+      );
+      const dstWalletObj = editingTransaction.toWalletId
+        ? latestAllBooksWalletsRef.current.find((w) => w.id === editingTransaction.toWalletId)
+        : undefined;
+      const origFromBookId = editingTransaction.fromBookId ?? srcWalletObj?.bookId ?? currBookId;
+      const origToBookId =
+        editingTransaction.toBookId ?? dstWalletObj?.bookId ?? origFromBookId;
+      setFromBookId(origFromBookId);
+      setToBookId(origToBookId);
       setWalletId(editingTransaction.walletId);
       setToWalletId(editingTransaction.toWalletId ?? currentWallets[1]?.id ?? '');
-      setAdminFeeText(editingTransaction.adminFee > 0 ? formatNumberInput(String(editingTransaction.adminFee)) : '');
+      setAdminFeeText(
+        editingTransaction.adminFee > 0 ? formatNumberInput(String(editingTransaction.adminFee)) : '',
+      );
+      if (
+        editingTransaction.type === 'transfer' &&
+        editingTransaction.transferGroupId &&
+        editingTransaction.adminFee === 0
+      ) {
+        let active = true;
+        void financeRepository
+          .getTransferPeerFee(editingTransaction.transferGroupId)
+          .then((fee) => {
+            if (active && fee > 0) {
+              setAdminFeeText(formatNumberInput(String(fee)));
+            }
+          });
+        setCategoryId(editingTransaction.categoryId ?? '');
+        setDate(editingTransaction.date);
+        setTime(editingTransaction.time);
+        setNote(editingTransaction.note);
+        return () => {
+          active = false;
+        };
+      }
       setCategoryId(editingTransaction.categoryId ?? '');
       setDate(editingTransaction.date);
       setTime(editingTransaction.time);
@@ -164,8 +213,29 @@ export function QuickAddSheet() {
       setType(nextType);
       setAmountText('');
       setMathExpr('');
+      setFromBookId(currBookId);
       setWalletId(currentWallets[0]?.id ?? '');
-      setToWalletId(currentWallets[1]?.id ?? currentWallets[0]?.id ?? '');
+
+      if (currentWallets.length >= 2) {
+        setToBookId(currBookId);
+        setToWalletId(currentWallets[1].id);
+      } else {
+        const sameCurrOtherBook = currentBooks.find(
+          (b) =>
+            b.id !== currBookId &&
+            b.currency === (currBook?.currency ?? 'IDR') &&
+            allActiveAcrossBooks.some((w) => w.bookId === b.id),
+        );
+        if (sameCurrOtherBook) {
+          const otherW = allActiveAcrossBooks.find((w) => w.bookId === sameCurrOtherBook.id);
+          setToBookId(sameCurrOtherBook.id);
+          setToWalletId(otherW?.id ?? '');
+        } else {
+          setToBookId(currBookId);
+          setToWalletId(currentWallets[0]?.id ?? '');
+        }
+      }
+
       setAdminFeeText('');
       const sortedFirstCats = sortCategoriesByTemplateOrder(
         currentCategories.filter((c) => !c.isArchived && c.type === (nextType === 'income' ? 'income' : 'expense')),
@@ -357,8 +427,33 @@ export function QuickAddSheet() {
 
   const handleSwapWallets = () => {
     setSwapSpin((s) => !s);
+    const nextFromBook = toBookId || activeBook?.id || '';
+    const nextToBook = fromBookId || activeBook?.id || '';
+    setFromBookId(nextFromBook);
+    setToBookId(nextToBook);
     setWalletId(toWalletId);
     setToWalletId(walletId);
+    setFormError(null);
+  };
+
+  const handleSelectFromBook = (nextBookId: string) => {
+    setFromBookId(nextBookId);
+    const nextWallets = activeWalletsAcrossBooks.filter((w) => w.bookId === nextBookId);
+    if (!nextWallets.some((w) => w.id === walletId)) {
+      const candidate = nextWallets.find((w) => w.id !== toWalletId) ?? nextWallets[0];
+      setWalletId(candidate?.id ?? '');
+    }
+    setFormError(null);
+  };
+
+  const handleSelectToBook = (nextBookId: string) => {
+    setToBookId(nextBookId);
+    const nextWallets = activeWalletsAcrossBooks.filter((w) => w.bookId === nextBookId);
+    if (!nextWallets.some((w) => w.id === toWalletId)) {
+      const candidate = nextWallets.find((w) => w.id !== walletId) ?? nextWallets[0];
+      setToWalletId(candidate?.id ?? '');
+    }
+    setFormError(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -379,11 +474,17 @@ export function QuickAddSheet() {
     }
     if (type === 'transfer') {
       if (!toWalletId) {
-        setFormError('Tambahkan minimal 2 dompet untuk melakukan transfer.');
+        setFormError('Pilih dompet tujuan transfer terlebih dulu.');
         return;
       }
       if (toWalletId === walletId) {
         setFormError('Dompet asal dan dompet tujuan harus berbeda.');
+        return;
+      }
+      if (fromBook && toBook && fromBook.currency !== toBook.currency) {
+        setFormError(
+          `Transfer antar buku kas memerlukan mata uang yang sama (${fromBook.currency} vs ${toBook.currency}).`,
+        );
         return;
       }
     }
@@ -403,6 +504,7 @@ export function QuickAddSheet() {
             amount,
             walletId,
             toWalletId: type === 'transfer' ? toWalletId : null,
+            toBookId: type === 'transfer' ? (toBook?.id ?? activeBook?.id ?? null) : null,
             adminFee: type === 'transfer' ? parseNumberInput(adminFeeText) : 0,
             categoryId: type === 'transfer' ? null : (categoryId || null),
             date,
@@ -433,9 +535,45 @@ export function QuickAddSheet() {
     }
   };
 
-  const currency = activeBook?.currency ?? 'IDR';
-  const fromWallet = wallets.find((w) => w.id === walletId);
-  const toWallet = wallets.find((w) => w.id === toWalletId);
+  const activeWalletsAcrossBooks = useMemo(
+    () => allBooksWallets.filter((w) => !w.isArchived),
+    [allBooksWallets],
+  );
+  const activeBookList = useMemo(() => books.filter((b) => !b.isArchived), [books]);
+  const effectiveFromBookId = fromBookId || activeBook?.id || '';
+  const effectiveToBookId = toBookId || activeBook?.id || '';
+  const fromBook =
+    activeBookList.find((b) => b.id === effectiveFromBookId) ?? activeBook ?? null;
+  const toBook =
+    activeBookList.find((b) => b.id === effectiveToBookId) ?? activeBook ?? null;
+  const sameCurrencyBooks = useMemo(
+    () =>
+      activeBookList.filter(
+        (b) =>
+          b.currency === (fromBook?.currency ?? activeBook?.currency ?? 'IDR') &&
+          activeWalletsAcrossBooks.some((w) => w.bookId === b.id),
+      ),
+    [activeBook?.currency, activeBookList, activeWalletsAcrossBooks, fromBook?.currency],
+  );
+  const hasOtherCurrencyOnlyBook =
+    activeBookList.length > 1 && sameCurrencyBooks.length <= 1;
+  const fromBookWallets = useMemo(
+    () => activeWalletsAcrossBooks.filter((w) => w.bookId === effectiveFromBookId),
+    [activeWalletsAcrossBooks, effectiveFromBookId],
+  );
+  const toBookWallets = useMemo(
+    () => activeWalletsAcrossBooks.filter((w) => w.bookId === effectiveToBookId),
+    [activeWalletsAcrossBooks, effectiveToBookId],
+  );
+
+  const currency = fromBook?.currency ?? activeBook?.currency ?? 'IDR';
+  const fromWallet = allBooksWallets.find((w) => w.id === walletId);
+  const toWallet = allBooksWallets.find((w) => w.id === toWalletId);
+  const isCrossBookTransfer =
+    type === 'transfer' &&
+    Boolean(fromBook) &&
+    Boolean(toBook) &&
+    fromBook!.id !== toBook!.id;
   const parsedAmount = parseNumberInput(amountText);
 
   return (
@@ -791,8 +929,10 @@ export function QuickAddSheet() {
               <div className="taksa-card p-4 flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
-                    <label htmlFor="tx-amount" className="block text-[10.5px] uppercase tracking-wider text-muted mb-1">
-                      Dari Dompet
+                    <label htmlFor="tx-amount" className="block text-[10.5px] uppercase tracking-wider text-muted mb-1 truncate">
+                      {sameCurrencyBooks.length > 1 && fromBook
+                        ? `Dari · Buku ${fromBook.name}`
+                        : 'Dari Dompet'}
                     </label>
                     <div className="flex items-baseline gap-1.5">
                       <span className="text-base font-medium text-muted">
@@ -828,24 +968,46 @@ export function QuickAddSheet() {
                 </div>
 
                 {openPicker === 'from' ? (
-                  <div className="taksa-panel-enter flex flex-wrap gap-1.5 pt-2 border-t border-[var(--taksa-border-subtle)]">
-                    {wallets.map((w) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        onClick={() => {
-                          setWalletId(w.id);
-                          setOpenPicker(null);
-                        }}
-                        className={`min-h-[34px] px-3 rounded-full text-xs font-medium transition-colors ${
-                          w.id === walletId
-                            ? 'bg-ink text-bg font-semibold'
-                            : 'bg-surface-alt text-muted hover:text-ink'
-                        }`}
-                      >
-                        {w.name}
-                      </button>
-                    ))}
+                  <div className="taksa-panel-enter flex flex-col gap-2 pt-2 border-t border-[var(--taksa-border-subtle)]">
+                    {sameCurrencyBooks.length > 1 ? (
+                      <div className="flex items-center gap-1.5 overflow-x-auto taksa-no-scrollbar">
+                        <span className="text-[10.5px] text-muted shrink-0">Buku:</span>
+                        {sameCurrencyBooks.map((b) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => handleSelectFromBook(b.id)}
+                            className={`shrink-0 min-h-[30px] px-2.5 rounded-full text-[11px] font-semibold transition-colors ${
+                              b.id === effectiveFromBookId
+                                ? 'bg-[#8538FD] text-white'
+                                : 'bg-surface-alt text-muted hover:text-ink'
+                            }`}
+                          >
+                            {b.name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap gap-1.5">
+                      {fromBookWallets.map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => {
+                            setWalletId(w.id);
+                            setOpenPicker(null);
+                            setFormError(null);
+                          }}
+                          className={`min-h-[34px] px-3 rounded-full text-xs font-medium transition-colors ${
+                            w.id === walletId
+                              ? 'bg-ink text-bg font-semibold'
+                              : 'bg-surface-alt text-muted hover:text-ink'
+                          }`}
+                        >
+                          {w.name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ) : null}
 
@@ -878,13 +1040,41 @@ export function QuickAddSheet() {
 
               {/* Bottom Card: TO */}
               <div className="taksa-card p-4 flex flex-col gap-3">
+                {sameCurrencyBooks.length > 1 ? (
+                  <div className="flex items-center gap-1.5 overflow-x-auto taksa-no-scrollbar pb-0.5">
+                    <span className="text-[10.5px] uppercase tracking-wider text-muted shrink-0">
+                      Buku Tujuan:
+                    </span>
+                    {sameCurrencyBooks.map((b) => {
+                      const active = b.id === effectiveToBookId;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleSelectToBook(b.id)}
+                          className={`shrink-0 min-h-[30px] px-2.5 rounded-full text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#8538FD] text-white'
+                              : 'bg-surface-alt border border-[var(--taksa-border-subtle)] text-muted hover:text-ink'
+                          }`}
+                        >
+                          {b.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
-                    <span className="block text-[10.5px] uppercase tracking-wider text-muted mb-1">
-                      Ke Dompet
+                    <span className="block text-[10.5px] uppercase tracking-wider text-muted mb-1 truncate">
+                      {sameCurrencyBooks.length > 1 && toBook
+                        ? `Ke · Buku ${toBook.name}`
+                        : 'Ke Dompet'}
                     </span>
                     <p className="text-[26px] font-semibold taksa-num text-ink leading-none truncate">
-                      {formatMoney(parsedAmount, currency)}
+                      {formatMoney(parsedAmount, toBook?.currency ?? currency)}
                     </p>
                   </div>
                   <button
@@ -903,13 +1093,14 @@ export function QuickAddSheet() {
 
                 {openPicker === 'to' ? (
                   <div className="taksa-panel-enter flex flex-wrap gap-1.5 pt-2 border-t border-[var(--taksa-border-subtle)]">
-                    {wallets.map((w) => (
+                    {toBookWallets.map((w) => (
                       <button
                         key={w.id}
                         type="button"
                         onClick={() => {
                           setToWalletId(w.id);
                           setOpenPicker(null);
+                          setFormError(null);
                         }}
                         className={`min-h-[34px] px-3 rounded-full text-xs font-medium transition-colors ${
                           w.id === toWalletId
@@ -926,11 +1117,21 @@ export function QuickAddSheet() {
                 <div className="flex items-center justify-between pt-2.5 border-t border-[var(--taksa-border-subtle)] text-xs taksa-num">
                   <span className="text-muted">Saldo</span>
                   <span className="text-ink font-medium">
-                    {formatMoney(toWallet?.currentBalance ?? 0, currency)}
+                    {formatMoney(toWallet?.currentBalance ?? 0, toBook?.currency ?? currency)}
                   </span>
                 </div>
               </div>
             </div>
+
+            {isCrossBookTransfer && fromBook && toBook ? (
+              <p className="text-[11.5px] font-medium text-primary px-1">
+                Transfer antar buku kas: Buku {fromBook.name} {'->'} Buku {toBook.name} (tercatat otomatis di kedua buku)
+              </p>
+            ) : hasOtherCurrencyOnlyBook ? (
+              <p className="text-[11px] text-muted px-1">
+                Transfer antar buku kas tersedia untuk buku dengan mata uang sama ({currency}).
+              </p>
+            ) : null}
 
             <div className="grid grid-cols-4 gap-2">
               {QUICK_AMOUNTS.map((val) => (

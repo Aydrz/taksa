@@ -57,6 +57,9 @@ export interface Transaction {
   amount: number;
   walletId: string;
   toWalletId: string | null;
+  fromBookId?: string | null;
+  toBookId?: string | null;
+  transferGroupId?: string | null;
   adminFee: number;
   categoryId: string | null;
   date: string;

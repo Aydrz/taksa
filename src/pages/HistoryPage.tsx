@@ -13,6 +13,7 @@ import { useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
 import type { Transaction, TransactionType } from '../types/finance';
 import { formatDayHeading, formatMoney, formatMonthLabel } from '../utils/format';
+import { describeTransferDisplay } from '../utils/transferDisplay';
 import { LoadingSpinner } from '../components/ui/ActionButton';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
@@ -20,8 +21,10 @@ import { CategoryIcon } from '../components/ui/CategoryIcon';
 export function HistoryPage() {
   const {
     settings,
+    books,
     activeBook,
     wallets,
+    allBooksWallets,
     categories,
     transactions,
     historyPrefill,
@@ -110,7 +113,8 @@ export function HistoryPage() {
     (startDateFilter || endDateFilter ? 1 : 0);
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
+  const walletMap = useMemo(() => new Map(allBooksWallets.map((w) => [w.id, w])), [allBooksWallets]);
+  const bookMap = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
   const resetFilters = () => {
     setTypeFilter('all');
@@ -296,13 +300,20 @@ export function HistoryPage() {
                 {group.items.map((tx, txIdx) => {
                   const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : null;
                   const fromW = walletMap.get(tx.walletId);
-                  const toW = tx.toWalletId ? walletMap.get(tx.toWalletId) : null;
-                  const title =
+                  const transferInfo =
                     tx.type === 'transfer'
-                      ? `${fromW?.name ?? 'Dompet'} -> ${toW?.name ?? 'Dompet'}`
+                      ? describeTransferDisplay(tx, activeBook?.id ?? '', walletMap, bookMap)
+                      : null;
+                  const title =
+                    transferInfo
+                      ? transferInfo.title
                       : tx.note || cat?.name || 'Transaksi';
                   const signed =
-                    tx.type === 'income' ? tx.amount : tx.type === 'expense' ? -tx.amount : tx.amount;
+                    tx.type === 'income'
+                      ? tx.amount
+                      : tx.type === 'expense'
+                        ? -tx.amount
+                        : (transferInfo?.signedAmount ?? tx.amount);
 
                   const isSwiped = swipedTxId === tx.id;
                   const deleting = deleteRowAction.isBusy(tx.id);
@@ -383,8 +394,10 @@ export function HistoryPage() {
                               {title}
                             </p>
                             <p className="text-[11.5px] text-muted truncate mt-0.5">
-                              {tx.time} · {fromW?.name ?? '-'}
-                              {tx.note && cat ? ` · ${cat.name}` : ''}
+                              {tx.time} ·{' '}
+                              {transferInfo?.isCrossBook
+                                ? `${transferInfo.relationLabel}${tx.note ? ` · ${tx.note}` : ''}`
+                                : `${fromW?.name ?? '-'}${tx.note && cat ? ` · ${cat.name}` : ''}`}
                             </p>
                           </div>
                         </div>
@@ -392,14 +405,14 @@ export function HistoryPage() {
                         <div className="text-right shrink-0">
                           <p
                             className={`taksa-num text-[14.5px] font-semibold leading-snug ${
-                              tx.type === 'income'
+                              tx.type === 'income' || transferInfo?.direction === 'in'
                                 ? 'text-success'
                                 : tx.type === 'expense'
                                   ? 'text-danger'
                                   : 'text-ink'
                             }`}
                           >
-                            {tx.type === 'transfer'
+                            {tx.type === 'transfer' && !transferInfo?.isCrossBook
                               ? formatMoney(tx.amount, currency, { masked })
                               : formatMoney(signed, currency, { masked, signed: true })}
                           </p>
@@ -409,7 +422,11 @@ export function HistoryPage() {
                             </p>
                           ) : (
                             <p className="text-[11px] text-muted mt-0.5 truncate max-w-[100px]">
-                              {tx.type === 'transfer' ? 'Transfer' : (cat?.name ?? '-')}
+                              {transferInfo?.isCrossBook
+                                ? 'Antar Buku'
+                                : tx.type === 'transfer'
+                                  ? 'Transfer'
+                                  : (cat?.name ?? '-')}
                             </p>
                           )}
                         </div>

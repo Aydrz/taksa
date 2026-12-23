@@ -29,6 +29,7 @@ describe('appUpdater', () => {
     expect(computeAndroidVersionCode('0.2.0')).toBe(200);
     expect(computeAndroidVersionCode('0.2.4')).toBe(204);
     expect(computeAndroidVersionCode('0.2.4.2')).toBe(2042);
+    expect(computeAndroidVersionCode('0.2.4.3')).toBe(2043);
     expect(computeAndroidVersionCode('0.2.5')).toBe(2050);
     expect(computeAndroidVersionCode('1.0.0')).toBe(100000);
     expect(computeAndroidVersionCode('2.0.0')).toBe(200000);

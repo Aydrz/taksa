@@ -118,6 +118,7 @@ interface TaksaContextValue {
   activeBook: Book | null;
   wallets: Wallet[];
   allWallets: Wallet[];
+  allBooksWallets: Wallet[];
   categories: Category[];
   transactions: Transaction[];
   budgets: Budget[];
@@ -308,6 +309,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [allWallets, setAllWallets] = useState<Wallet[]>([]);
+  const [allBooksWallets, setAllBooksWallets] = useState<Wallet[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -378,6 +380,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     const [
       bookList,
       walletList,
+      allBookWalletList,
       categoryList,
       txList,
       budgetList,
@@ -389,6 +392,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     ] = await Promise.all([
       financeRepository.listBooks(false),
       financeRepository.listWallets(bookId, true),
+      financeRepository.listAllWallets(true),
       financeRepository.listCategories(bookId, true),
       financeRepository.listTransactions(bookId, false),
       financeRepository.listBudgets(bookId),
@@ -402,6 +406,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     setSettings(loadedSettings);
     setBooks(bookList);
     setAllWallets(walletList);
+    setAllBooksWallets(allBookWalletList);
     setCategories(categoryList);
     setTransactions(txList);
     setBudgets(budgetList);
@@ -1287,8 +1292,15 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
         await financeRepository.updateTransaction(editId, { ...input, bookId: settings.activeBookId });
         notify('Transaksi diperbarui.');
       } else {
-        await financeRepository.createTransaction({ ...input, bookId: settings.activeBookId });
-        notify('Transaksi dicatat.');
+        const created = await financeRepository.createTransaction({
+          ...input,
+          bookId: settings.activeBookId,
+        });
+        const isCrossBook =
+          created.type === 'transfer' &&
+          Boolean(created.toBookId) &&
+          created.toBookId !== (created.fromBookId ?? created.bookId);
+        notify(isCrossBook ? 'Transfer antar buku kas dicatat.' : 'Transaksi dicatat.');
       }
       await loadBookData(settings.activeBookId, settings);
     },
@@ -1702,6 +1714,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       activeBook,
       wallets,
       allWallets,
+      allBooksWallets,
       categories,
       transactions,
       budgets,
@@ -1805,6 +1818,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       activeBook,
       wallets,
       allWallets,
+      allBooksWallets,
       categories,
       transactions,
       budgets,

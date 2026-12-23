@@ -210,6 +210,34 @@ export class IndexedDbRepository implements FinanceRepository {
           await this.db.debt_payments.where('debtId').anyOf(debtIds).delete();
         }
 
+        // Remove linked cross-book transfer peers in other books & prepare wallet reconciliation
+        const bookTransactions = await this.db.transactions.where('bookId').equals(id).toArray();
+        const linkedGroupIds = new Set(
+          bookTransactions
+            .map((tx) => tx.transferGroupId)
+            .filter((gid): gid is string => typeof gid === 'string' && gid.length > 0),
+        );
+        const affectedOtherBookWallets = new Map<string, Set<string>>();
+        if (linkedGroupIds.size > 0) {
+          const peerTxs = await this.db.transactions
+            .filter(
+              (tx) =>
+                tx.bookId !== id &&
+                typeof tx.transferGroupId === 'string' &&
+                linkedGroupIds.has(tx.transferGroupId),
+            )
+            .toArray();
+          for (const peer of peerTxs) {
+            const set = affectedOtherBookWallets.get(peer.bookId) ?? new Set<string>();
+            if (peer.walletId) set.add(peer.walletId);
+            if (peer.toWalletId) set.add(peer.toWalletId);
+            affectedOtherBookWallets.set(peer.bookId, set);
+          }
+          if (peerTxs.length > 0) {
+            await this.db.transactions.bulkDelete(peerTxs.map((tx) => tx.id));
+          }
+        }
+
         await Promise.all([
           this.db.transactions.where('bookId').equals(id).delete(),
           this.db.wallets.where('bookId').equals(id).delete(),
@@ -220,6 +248,10 @@ export class IndexedDbRepository implements FinanceRepository {
           this.db.debts.where('bookId').equals(id).delete(),
           this.db.books.delete(id),
         ]);
+
+        for (const [otherBookId, walletIds] of affectedOtherBookWallets.entries()) {
+          await this.recalculateWalletInsideTx(Array.from(walletIds), otherBookId);
+        }
 
         const plansRec = await this.db.app_settings.get(SPENDING_PLANS_KEY);
         if (plansRec?.value) {
@@ -237,6 +269,11 @@ export class IndexedDbRepository implements FinanceRepository {
 
   async listWallets(bookId: string, includeArchived = false): Promise<Wallet[]> {
     const list = await this.db.wallets.where('bookId').equals(bookId).toArray();
+    return includeArchived ? list : list.filter((w) => !w.isArchived);
+  }
+
+  async listAllWallets(includeArchived = false): Promise<Wallet[]> {
+    const list = await this.db.wallets.toArray();
     return includeArchived ? list : list.filter((w) => !w.isArchived);
   }
 
@@ -369,14 +406,32 @@ export class IndexedDbRepository implements FinanceRepository {
           }
         }
 
-        const allBookTx = await this.db.transactions.where('bookId').equals(existing.bookId).toArray();
-        const relatedTx = allBookTx.filter((tx) => tx.walletId === id || tx.toWalletId === id);
+        const allTx = await this.db.transactions.toArray();
+        const directRelated = allTx.filter((tx) => tx.walletId === id || tx.toWalletId === id);
+        const linkedGroupIds = new Set(
+          directRelated
+            .map((tx) => tx.transferGroupId)
+            .filter((gid): gid is string => typeof gid === 'string' && gid.length > 0),
+        );
+        const relatedTx = allTx.filter(
+          (tx) =>
+            tx.walletId === id ||
+            tx.toWalletId === id ||
+            (typeof tx.transferGroupId === 'string' && linkedGroupIds.has(tx.transferGroupId)),
+        );
         const relatedTxIdSet = new Set(relatedTx.map((tx) => tx.id));
-        const affectedOtherWalletIds: string[] = [];
+        const affectedByBook = new Map<string, Set<string>>();
+
+        const markAffected = (bookId: string, walletId: string | null | undefined) => {
+          if (!walletId || walletId === id) return;
+          const set = affectedByBook.get(bookId) ?? new Set<string>();
+          set.add(walletId);
+          affectedByBook.set(bookId, set);
+        };
 
         for (const tx of relatedTx) {
-          if (tx.walletId && tx.walletId !== id) affectedOtherWalletIds.push(tx.walletId);
-          if (tx.toWalletId && tx.toWalletId !== id) affectedOtherWalletIds.push(tx.toWalletId);
+          markAffected(tx.bookId, tx.walletId);
+          markAffected(tx.bookId, tx.toWalletId);
         }
 
         if (relatedTx.length > 0) {
@@ -409,7 +464,9 @@ export class IndexedDbRepository implements FinanceRepository {
         }
 
         await this.db.wallets.delete(id);
-        await this.recalculateWalletInsideTx(affectedOtherWalletIds, existing.bookId);
+        for (const [bId, wIds] of affectedByBook.entries()) {
+          await this.recalculateWalletInsideTx(Array.from(wIds), bId);
+        }
       },
     );
   }
@@ -456,13 +513,23 @@ export class IndexedDbRepository implements FinanceRepository {
     return includeDeleted ? list : list.filter((tx) => tx.deletedAt === null);
   }
 
+  async getTransferPeerFee(transferGroupId: string): Promise<number> {
+    if (!transferGroupId) return 0;
+    const rows = await this.db.transactions
+      .filter((tx) => tx.transferGroupId === transferGroupId)
+      .toArray();
+    const outgoing = rows.find((tx) => tx.bookId === (tx.fromBookId ?? tx.bookId));
+    return outgoing?.adminFee ?? rows.reduce((max, tx) => Math.max(max, tx.adminFee), 0);
+  }
+
   private async recalculateWalletInsideTx(walletIds: string[], bookId: string): Promise<void> {
     const uniqueIds = Array.from(new Set(walletIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
     const allBookTx = await this.db.transactions.where('bookId').equals(bookId).toArray();
     const ts = nowIso();
     for (const wid of uniqueIds) {
       const wallet = await this.db.wallets.get(wid);
-      if (!wallet) continue;
+      if (!wallet || wallet.bookId !== bookId) continue;
       const computed = computeWalletBalance(wallet, allBookTx);
       await this.db.wallets.update(wid, { currentBalance: computed, updatedAt: ts });
     }
@@ -479,46 +546,114 @@ export class IndexedDbRepository implements FinanceRepository {
     }
 
     const ts = nowIso();
-    const tx: Transaction = {
-      id: createId(),
-      bookId: input.bookId,
-      type: input.type,
-      amount,
-      walletId: input.walletId,
-      toWalletId: input.type === 'transfer' ? (input.toWalletId ?? null) : null,
-      adminFee: input.type === 'transfer' ? adminFee : 0,
-      categoryId: input.type === 'transfer' ? null : (input.categoryId ?? null),
-      date: input.date,
-      time: input.time,
-      note: (input.note ?? '').trim(),
-      recurringRuleId: input.recurringRuleId ?? null,
-      debtId: input.debtId ?? null,
-      goalId: input.goalId ?? null,
-      deletedAt: null,
-      createdAt: ts,
-      updatedAt: ts,
-    };
+    let createdPrimary!: Transaction;
 
-    await this.db.transaction('rw', [this.db.transactions, this.db.wallets], async () => {
+    await this.db.transaction('rw', [this.db.books, this.db.transactions, this.db.wallets], async () => {
+      const fromWallet = await this.db.wallets.get(input.walletId);
+      const fromBookId = fromWallet?.bookId ?? input.bookId;
+
+      if (input.type === 'transfer' && input.toWalletId) {
+        const toWallet = await this.db.wallets.get(input.toWalletId);
+        const toBookId = toWallet?.bookId ?? input.toBookId ?? fromBookId;
+
+        if (toBookId !== fromBookId) {
+          const [fromBook, toBook] = await Promise.all([
+            this.db.books.get(fromBookId),
+            this.db.books.get(toBookId),
+          ]);
+          if (fromBook && toBook && fromBook.currency !== toBook.currency) {
+            throw new Error(
+              `Transfer antar buku kas harus bermata uang sama (${fromBook.currency} vs ${toBook.currency}).`,
+            );
+          }
+
+          const transferGroupId = createId();
+          const outTx: Transaction = {
+            id: createId(),
+            bookId: fromBookId,
+            type: 'transfer',
+            amount,
+            walletId: input.walletId,
+            toWalletId: input.toWalletId,
+            fromBookId,
+            toBookId,
+            transferGroupId,
+            adminFee,
+            categoryId: null,
+            date: input.date,
+            time: input.time,
+            note: (input.note ?? '').trim(),
+            recurringRuleId: input.recurringRuleId ?? null,
+            debtId: input.debtId ?? null,
+            goalId: input.goalId ?? null,
+            deletedAt: null,
+            createdAt: ts,
+            updatedAt: ts,
+          };
+          const inTx: Transaction = {
+            ...outTx,
+            id: createId(),
+            bookId: toBookId,
+            adminFee: 0,
+          };
+
+          await this.db.transactions.bulkAdd([outTx, inTx]);
+          await this.recalculateWalletInsideTx([input.walletId], fromBookId);
+          await this.recalculateWalletInsideTx([input.toWalletId], toBookId);
+          createdPrimary = input.bookId === toBookId ? inTx : outTx;
+          return;
+        }
+      }
+
+      const tx: Transaction = {
+        id: createId(),
+        bookId: fromBookId,
+        type: input.type,
+        amount,
+        walletId: input.walletId,
+        toWalletId: input.type === 'transfer' ? (input.toWalletId ?? null) : null,
+        adminFee: input.type === 'transfer' ? adminFee : 0,
+        categoryId: input.type === 'transfer' ? null : (input.categoryId ?? null),
+        date: input.date,
+        time: input.time,
+        note: (input.note ?? '').trim(),
+        recurringRuleId: input.recurringRuleId ?? null,
+        debtId: input.debtId ?? null,
+        goalId: input.goalId ?? null,
+        deletedAt: null,
+        createdAt: ts,
+        updatedAt: ts,
+      };
+
       await this.db.transactions.add(tx);
       const affected = [tx.walletId, ...(tx.toWalletId ? [tx.toWalletId] : [])];
       await this.recalculateWalletInsideTx(affected, tx.bookId);
+      createdPrimary = tx;
     });
-    return tx;
+
+    return createdPrimary;
   }
 
   async updateTransaction(id: string, patch: Partial<CreateTransactionInput>): Promise<Transaction> {
     let updatedTx!: Transaction;
-    await this.db.transaction('rw', [this.db.transactions, this.db.wallets], async () => {
+    await this.db.transaction('rw', [this.db.books, this.db.transactions, this.db.wallets], async () => {
       const existing = await this.db.transactions.get(id);
       if (!existing) throw new Error('Transaksi tidak ditemukan.');
+
+      const groupRows = existing.transferGroupId
+        ? await this.db.transactions
+            .filter((t) => t.transferGroupId === existing.transferGroupId)
+            .toArray()
+        : [existing];
+      const outgoingExisting =
+        groupRows.find((r) => r.bookId === (r.fromBookId ?? r.bookId)) ?? existing;
 
       const nextType = patch.type ?? existing.type;
       const nextAmount =
         patch.amount !== undefined ? assertPositiveInt(patch.amount, 'Nominal') : existing.amount;
       const nextAdminFee =
         nextType === 'transfer'
-          ? assertNonNegativeInt(patch.adminFee ?? existing.adminFee, 'Biaya admin')
+          ? assertNonNegativeInt(patch.adminFee ?? outgoingExisting.adminFee, 'Biaya admin')
           : 0;
       const nextWalletId = patch.walletId ?? existing.walletId;
       const nextToWalletId =
@@ -531,12 +666,123 @@ export class IndexedDbRepository implements FinanceRepository {
         }
       }
 
+      const fromWallet = await this.db.wallets.get(nextWalletId);
+      const toWallet =
+        nextType === 'transfer' && nextToWalletId
+          ? await this.db.wallets.get(nextToWalletId)
+          : undefined;
+      const nextFromBookId = fromWallet?.bookId ?? existing.fromBookId ?? existing.bookId;
+      const nextToBookId =
+        nextType === 'transfer'
+          ? (toWallet?.bookId ?? patch.toBookId ?? existing.toBookId ?? nextFromBookId)
+          : null;
+
+      const affectedByBook = new Map<string, Set<string>>();
+      const markAffected = (bookId: string, wId: string | null | undefined) => {
+        if (!bookId || !wId) return;
+        const set = affectedByBook.get(bookId) ?? new Set<string>();
+        set.add(wId);
+        affectedByBook.set(bookId, set);
+      };
+
+      for (const row of groupRows) {
+        markAffected(row.bookId, row.walletId);
+        markAffected(row.bookId, row.toWalletId);
+      }
+
+      const ts = nowIso();
+      const nextDate = patch.date ?? existing.date;
+      const nextTime = patch.time ?? existing.time;
+      const nextNote = patch.note !== undefined ? patch.note.trim() : existing.note;
+
+      if (nextType === 'transfer' && nextToWalletId && nextToBookId && nextToBookId !== nextFromBookId) {
+        const [fromBook, toBook] = await Promise.all([
+          this.db.books.get(nextFromBookId),
+          this.db.books.get(nextToBookId),
+        ]);
+        if (fromBook && toBook && fromBook.currency !== toBook.currency) {
+          throw new Error(
+            `Transfer antar buku kas harus bermata uang sama (${fromBook.currency} vs ${toBook.currency}).`,
+          );
+        }
+
+        const transferGroupId = existing.transferGroupId ?? createId();
+        const existingOut =
+          groupRows.find((r) => r.bookId === nextFromBookId) ??
+          (existing.bookId === nextFromBookId ? existing : null);
+        const existingIn =
+          groupRows.find((r) => r.id !== existingOut?.id && r.bookId === nextToBookId) ?? null;
+
+        const outTx: Transaction = {
+          ...(existingOut ?? existing),
+          id: existingOut?.id ?? createId(),
+          bookId: nextFromBookId,
+          type: 'transfer',
+          amount: nextAmount,
+          walletId: nextWalletId,
+          toWalletId: nextToWalletId,
+          fromBookId: nextFromBookId,
+          toBookId: nextToBookId,
+          transferGroupId,
+          adminFee: nextAdminFee,
+          categoryId: null,
+          date: nextDate,
+          time: nextTime,
+          note: nextNote,
+          updatedAt: ts,
+        };
+        const inTx: Transaction = {
+          ...(existingIn ?? existing),
+          id: existingIn?.id ?? (outTx.id === existing.id ? createId() : existing.id),
+          bookId: nextToBookId,
+          type: 'transfer',
+          amount: nextAmount,
+          walletId: nextWalletId,
+          toWalletId: nextToWalletId,
+          fromBookId: nextFromBookId,
+          toBookId: nextToBookId,
+          transferGroupId,
+          adminFee: 0,
+          categoryId: null,
+          date: nextDate,
+          time: nextTime,
+          note: nextNote,
+          updatedAt: ts,
+        };
+
+        const staleIds = groupRows
+          .map((r) => r.id)
+          .filter((rid) => rid !== outTx.id && rid !== inTx.id);
+        if (staleIds.length > 0) {
+          await this.db.transactions.bulkDelete(staleIds);
+        }
+        await this.db.transactions.bulkPut([outTx, inTx]);
+
+        markAffected(nextFromBookId, nextWalletId);
+        markAffected(nextToBookId, nextToWalletId);
+        for (const [bId, wIds] of affectedByBook.entries()) {
+          await this.recalculateWalletInsideTx(Array.from(wIds), bId);
+        }
+        updatedTx = existing.bookId === nextToBookId ? inTx : outTx;
+        return;
+      }
+
+      // Same-book transfer or regular income/expense: remove any cross-book peer rows
+      const peerIds = groupRows.filter((r) => r.id !== existing.id).map((r) => r.id);
+      if (peerIds.length > 0) {
+        await this.db.transactions.bulkDelete(peerIds);
+      }
+
       updatedTx = {
         ...existing,
+        bookId: nextFromBookId,
         type: nextType,
         amount: nextAmount,
         walletId: nextWalletId,
         toWalletId: nextToWalletId,
+        fromBookId: undefined,
+        toBookId: undefined,
+        transferGroupId: undefined,
         adminFee: nextAdminFee,
         categoryId:
           nextType === 'transfer'
@@ -544,20 +790,18 @@ export class IndexedDbRepository implements FinanceRepository {
             : patch.categoryId !== undefined
               ? patch.categoryId
               : existing.categoryId,
-        date: patch.date ?? existing.date,
-        time: patch.time ?? existing.time,
-        note: patch.note !== undefined ? patch.note.trim() : existing.note,
-        updatedAt: nowIso(),
+        date: nextDate,
+        time: nextTime,
+        note: nextNote,
+        updatedAt: ts,
       };
 
       await this.db.transactions.put(updatedTx);
-      const affected = [
-        existing.walletId,
-        existing.toWalletId ?? '',
-        updatedTx.walletId,
-        updatedTx.toWalletId ?? '',
-      ];
-      await this.recalculateWalletInsideTx(affected, updatedTx.bookId);
+      markAffected(updatedTx.bookId, updatedTx.walletId);
+      markAffected(updatedTx.bookId, updatedTx.toWalletId);
+      for (const [bId, wIds] of affectedByBook.entries()) {
+        await this.recalculateWalletInsideTx(Array.from(wIds), bId);
+      }
     });
     return updatedTx;
   }
@@ -568,12 +812,26 @@ export class IndexedDbRepository implements FinanceRepository {
       const existing = await this.db.transactions.get(id);
       if (!existing) throw new Error('Transaksi tidak ditemukan.');
       const ts = nowIso();
-      deleted = { ...existing, deletedAt: ts, updatedAt: ts };
-      await this.db.transactions.put(deleted);
-      await this.recalculateWalletInsideTx(
-        [existing.walletId, existing.toWalletId ?? ''],
-        existing.bookId,
-      );
+      const targets = existing.transferGroupId
+        ? await this.db.transactions
+            .filter((t) => t.transferGroupId === existing.transferGroupId)
+            .toArray()
+        : [existing];
+
+      const updatedRows = targets.map((row) => ({ ...row, deletedAt: ts, updatedAt: ts }));
+      await this.db.transactions.bulkPut(updatedRows);
+
+      const affectedByBook = new Map<string, Set<string>>();
+      for (const row of updatedRows) {
+        const set = affectedByBook.get(row.bookId) ?? new Set<string>();
+        if (row.walletId) set.add(row.walletId);
+        if (row.toWalletId) set.add(row.toWalletId);
+        affectedByBook.set(row.bookId, set);
+      }
+      for (const [bId, wIds] of affectedByBook.entries()) {
+        await this.recalculateWalletInsideTx(Array.from(wIds), bId);
+      }
+      deleted = updatedRows.find((r) => r.id === id) ?? updatedRows[0];
     });
     return deleted;
   }
@@ -583,12 +841,27 @@ export class IndexedDbRepository implements FinanceRepository {
     await this.db.transaction('rw', [this.db.transactions, this.db.wallets], async () => {
       const existing = await this.db.transactions.get(id);
       if (!existing) throw new Error('Transaksi tidak ditemukan.');
-      restored = { ...existing, deletedAt: null, updatedAt: nowIso() };
-      await this.db.transactions.put(restored);
-      await this.recalculateWalletInsideTx(
-        [existing.walletId, existing.toWalletId ?? ''],
-        existing.bookId,
-      );
+      const ts = nowIso();
+      const targets = existing.transferGroupId
+        ? await this.db.transactions
+            .filter((t) => t.transferGroupId === existing.transferGroupId)
+            .toArray()
+        : [existing];
+
+      const updatedRows = targets.map((row) => ({ ...row, deletedAt: null, updatedAt: ts }));
+      await this.db.transactions.bulkPut(updatedRows);
+
+      const affectedByBook = new Map<string, Set<string>>();
+      for (const row of updatedRows) {
+        const set = affectedByBook.get(row.bookId) ?? new Set<string>();
+        if (row.walletId) set.add(row.walletId);
+        if (row.toWalletId) set.add(row.toWalletId);
+        affectedByBook.set(row.bookId, set);
+      }
+      for (const [bId, wIds] of affectedByBook.entries()) {
+        await this.recalculateWalletInsideTx(Array.from(wIds), bId);
+      }
+      restored = updatedRows.find((r) => r.id === id) ?? updatedRows[0];
     });
     return restored;
   }

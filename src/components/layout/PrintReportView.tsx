@@ -8,7 +8,7 @@ import { useTaksa } from '../../hooks/useTaksaStore';
 import { formatMoney, formatMonthLabel } from '../../utils/format';
 
 export function PrintReportView() {
-  const { activeBook, wallets, categories, transactions, selectedMonth } = useTaksa();
+  const { activeBook, wallets, allBooksWallets, categories, transactions, selectedMonth } = useTaksa();
   const currency = activeBook?.currency ?? 'IDR';
   const bookId = activeBook?.id ?? '';
 
@@ -25,7 +25,7 @@ export function PrintReportView() {
     [transactions, categories, selectedMonth],
   );
   const totalBalance = wallets.reduce((sum, w) => sum + w.currentBalance, 0);
-  const walletMap = new Map(wallets.map((w) => [w.id, w.name]));
+  const walletMap = new Map(allBooksWallets.map((w) => [w.id, w.name]));
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
 
   return (

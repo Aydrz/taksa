@@ -35,6 +35,7 @@ import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useAsyncAction, useKeyedAsyncAction } from '../hooks/useAsyncAction';
 import { useTaksa } from '../hooks/useTaksaStore';
 import { formatDayHeading, formatMoney } from '../utils/format';
+import { describeTransferDisplay } from '../utils/transferDisplay';
 import {
   startVoiceLedgerSession,
   type VoiceSessionHandle,
@@ -49,8 +50,10 @@ import { WalletAvatar } from '../components/wallet/WalletAvatar';
 export function HomePage() {
   const {
     settings,
+    books,
     activeBook,
     wallets,
+    allBooksWallets,
     categories,
     transactions,
     budgets,
@@ -225,7 +228,8 @@ export function HomePage() {
   }, [spendingPlans]);
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
+  const walletMap = useMemo(() => new Map(allBooksWallets.map((w) => [w.id, w])), [allBooksWallets]);
+  const bookMap = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
   const handleQuickChatSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -984,14 +988,21 @@ export function HomePage() {
             {recentTx.map((tx, idx) => {
               const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : null;
               const fromW = walletMap.get(tx.walletId);
-              const toW = tx.toWalletId ? walletMap.get(tx.toWalletId) : null;
-              const title =
+              const transferInfo =
                 tx.type === 'transfer'
-                  ? `${fromW?.name ?? 'Dompet'} -> ${toW?.name ?? 'Dompet'}`
+                  ? describeTransferDisplay(tx, activeBook?.id ?? '', walletMap, bookMap)
+                  : null;
+              const title =
+                transferInfo
+                  ? transferInfo.title
                   : tx.note || cat?.name || 'Transaksi';
 
               const amountSigned =
-                tx.type === 'income' ? tx.amount : tx.type === 'expense' ? -tx.amount : tx.amount;
+                tx.type === 'income'
+                  ? tx.amount
+                  : tx.type === 'expense'
+                    ? -tx.amount
+                    : (transferInfo?.signedAmount ?? tx.amount);
 
               return (
                 <button
@@ -1015,26 +1026,30 @@ export function HomePage() {
                       </p>
                       <p className="text-[11.5px] text-muted truncate mt-0.5">
                         {formatDayHeading(tx.date, todayISO)}, {tx.time}
-                        {tx.note && cat ? ` · ${cat.name}` : ''}
+                        {transferInfo?.isCrossBook
+                          ? ` · ${transferInfo.relationLabel}${tx.note ? ` · ${tx.note}` : ''}`
+                          : tx.note && cat
+                            ? ` · ${cat.name}`
+                            : ''}
                       </p>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <p
                       className={`taksa-num text-[14px] font-semibold leading-snug ${
-                        tx.type === 'income'
+                        tx.type === 'income' || transferInfo?.direction === 'in'
                           ? 'text-success'
                           : tx.type === 'expense'
                             ? 'text-danger'
                             : 'text-ink'
                       }`}
                     >
-                      {tx.type === 'transfer'
+                      {tx.type === 'transfer' && !transferInfo?.isCrossBook
                         ? formatMoney(tx.amount, currency, { masked })
                         : formatMoney(amountSigned, currency, { masked, signed: true })}
                     </p>
                     <p className="text-[11px] text-muted truncate max-w-[110px] mt-0.5">
-                      {fromW?.name ?? '-'}
+                      {transferInfo?.isCrossBook ? 'Antar Buku' : (fromW?.name ?? '-')}
                     </p>
                   </div>
                 </button>

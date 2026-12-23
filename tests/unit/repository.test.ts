@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseBackupJson } from '../../src/data/backupService';
 import { TaksaDB } from '../../src/data/db';
 import { IndexedDbRepository } from '../../src/data/indexedDbRepository';
 
@@ -217,5 +218,98 @@ describe('IndexedDbRepository atomic transactions, book isolation, recurring & d
     // Delete second book cascades cleanly
     await repo.deleteBook(book2.id);
     expect(await repo.listBooks()).toHaveLength(1);
+  });
+
+  it('supports atomic cross-book transfers across Tabungan & Belanja with edit, undo, backup, and delete guards', async () => {
+    const { repo } = createTestRepo();
+    const settings = await repo.ensureInitialized();
+    const belanjaBookId = settings.activeBookId;
+    await repo.updateBook(belanjaBookId, { name: 'Belanja' });
+    const [belanjaWallet] = await repo.listWallets(belanjaBookId);
+    await repo.updateWallet(belanjaWallet.id, { name: 'Bank BNI', initialBalance: 2_000_000 });
+
+    const tabunganBook = await repo.createBook('Tabungan', 'IDR', 'PiggyBank', 1_000_000);
+    const [tabunganWallet] = await repo.listWallets(tabunganBook.id);
+    await repo.updateWallet(tabunganWallet.id, { name: 'Tabungan BCA' });
+
+    const usdBook = await repo.createBook('USD Travel', 'USD', 'Globe', 100);
+    const [usdWallet] = await repo.listWallets(usdBook.id);
+
+    // Rejects cross-currency transfer cleanly
+    await expect(
+      repo.createTransaction({
+        bookId: belanjaBookId,
+        type: 'transfer',
+        amount: 500_000,
+        walletId: belanjaWallet.id,
+        toWalletId: usdWallet.id,
+        toBookId: usdBook.id,
+        date: '2026-12-23',
+        time: '12:40',
+        note: 'Beda mata uang',
+      }),
+    ).rejects.toThrow('mata uang sama');
+
+    // Create cross-book transfer: Belanja (2jt) -> Tabungan (1jt), amount 500k, adminFee 2.5k
+    const created = await repo.createTransaction({
+      bookId: belanjaBookId,
+      type: 'transfer',
+      amount: 500_000,
+      walletId: belanjaWallet.id,
+      toWalletId: tabunganWallet.id,
+      toBookId: tabunganBook.id,
+      adminFee: 2_500,
+      date: '2026-12-23',
+      time: '12:45',
+      note: 'Sisihkan tabungan',
+    });
+
+    expect(created.transferGroupId).toBeTruthy();
+    expect(created.fromBookId).toBe(belanjaBookId);
+    expect(created.toBookId).toBe(tabunganBook.id);
+
+    const belanjaTxList = await repo.listTransactions(belanjaBookId);
+    const tabunganTxList = await repo.listTransactions(tabunganBook.id);
+    expect(belanjaTxList).toHaveLength(1);
+    expect(tabunganTxList).toHaveLength(1);
+    expect(belanjaTxList[0].adminFee).toBe(2_500);
+    expect(tabunganTxList[0].adminFee).toBe(0);
+    expect(tabunganTxList[0].transferGroupId).toBe(belanjaTxList[0].transferGroupId);
+    expect(await repo.getTransferPeerFee(tabunganTxList[0].transferGroupId!)).toBe(2_500);
+
+    expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(1_497_500);
+    expect((await repo.listWallets(tabunganBook.id))[0].currentBalance).toBe(1_500_000);
+
+    // Edit from incoming Tabungan leg: change amount to 600k (keep existing 2.5k fee)
+    await repo.updateTransaction(tabunganTxList[0].id, {
+      amount: 600_000,
+      note: 'Sisihkan tabungan plus',
+    });
+    expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(1_397_500);
+    expect((await repo.listWallets(tabunganBook.id))[0].currentBalance).toBe(1_600_000);
+    expect((await repo.listTransactions(belanjaBookId))[0].note).toBe('Sisihkan tabungan plus');
+
+    // Soft-delete from Tabungan rolls back BOTH books atomically; restore brings BOTH back
+    await repo.softDeleteTransaction(tabunganTxList[0].id);
+    expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(2_000_000);
+    expect((await repo.listWallets(tabunganBook.id))[0].currentBalance).toBe(1_000_000);
+    expect(await repo.listTransactions(belanjaBookId)).toHaveLength(0);
+    expect(await repo.listTransactions(tabunganBook.id)).toHaveLength(0);
+
+    await repo.restoreTransaction(tabunganTxList[0].id);
+    expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(1_397_500);
+    expect((await repo.listWallets(tabunganBook.id))[0].currentBalance).toBe(1_600_000);
+
+    // Backup & Restore preserves cross-book transfer and exact balances across both books
+    const backup = await repo.exportBackup();
+    const parsed = parseBackupJson(JSON.stringify(backup));
+    await repo.restoreBackup(parsed);
+    expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(1_397_500);
+    expect((await repo.listWallets(tabunganBook.id))[0].currentBalance).toBe(1_600_000);
+
+    // Deleting Tabungan book cleans up linked cross-book row in Belanja & restores Belanja balance
+    await repo.deleteBook(tabunganBook.id);
+    expect(await repo.listTransactions(belanjaBookId)).toHaveLength(0);
+    expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(2_000_000);
   });
 });
