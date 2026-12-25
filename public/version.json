@@ -1,13 +1,13 @@
 {
-  "version": "0.2.4.4",
-  "versionCode": 2044,
-  "tag": "v0.2.4.4",
+  "version": "0.2.4.5",
+  "versionCode": 2045,
+  "tag": "v0.2.4.5",
   "prerelease": true,
-  "apkName": "Taksa-v0.2.4.4.apk",
+  "apkName": "Taksa-v0.2.4.5.apk",
   "apkSizeBytes": 48230141,
-  "apkSha256": "B9A63651E66C8CAF0CB96413DB653F79DF75CC24F2E0FB6FE22BBC397ABC9B4E",
-  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4.4/Taksa-v0.2.4.4.apk",
-  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4.4",
-  "publishedAt": "2026-12-25T16:54:24Z",
-  "notes": "Pre-release Taksa v0.2.4.4: tambahan fitur Edit Dashboard Utama penuh sehingga keseluruhan 12 bagian Beranda (termasuk Kartu Saldo Utama, Catat Cepat & Suara, Preset 1-Ketuk, Kendali Harian, Daftar Dompet, Pasar & Emas, Rencana, Pengingat Tagihan, dan Transaksi Terbaru) serta rincian sub-elemennya bisa disembunyikan, ditampilkan, atau diubah urutannya naik/turun secara langsung, lengkap dengan aksi massal Semua/Sembunyi/Reset, pengaman anti-terkunci, dan ikut tersimpan di Backup/Restore JSON v1 serta Auto-Backup folder HP."
+  "apkSha256": "5F7563A8A9FFF4AB15FF8D692681BD9F2704A8741705814B59CBCF641056AB78",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4.5/Taksa-v0.2.4.5.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4.5",
+  "publishedAt": "2026-12-25T17:12:18Z",
+  "notes": "Pre-release Taksa v0.2.4.5: pembaruan algoritma klasifikasi otomatis sehingga kata gaji (gaji, gajian, gajiku, gajinya, penggajian, salary, payroll) pasti tercatat sebagai uang masuk (kategori Gaji) dan kata beli (beli, beliin, belikan, membeli, pembelian, dibeli, kebeli) pasti tercatat sebagai uang keluar di seluruh jalur Catat Cepat, Suara, Notifikasi Bank, Input Cepat Rencana, serta auto-switch di Form Manual."
 }
