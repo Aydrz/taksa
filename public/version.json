@@ -1,13 +1,13 @@
 {
-  "version": "0.2.4.3",
-  "versionCode": 2043,
-  "tag": "v0.2.4.3",
+  "version": "0.2.4.4",
+  "versionCode": 2044,
+  "tag": "v0.2.4.4",
   "prerelease": true,
-  "apkName": "Taksa-v0.2.4.3.apk",
-  "apkSizeBytes": 48226045,
-  "apkSha256": "7B32394CA12D876F8384A3B8EA5DE02F0DB625E26EBB12769C92B14865E1AE14",
-  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4.3/Taksa-v0.2.4.3.apk",
-  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4.3",
-  "publishedAt": "2026-12-23T04:54:26Z",
-  "notes": "Pre-release Taksa v0.2.4.3: tambahan fitur Transfer Antar Buku Kas atomik (misalnya dari Buku Belanja ke Buku Tabungan yang bermata uang sama), lengkap dengan pemilihan Buku Tujuan langsung di lembar Transfer, dukungan edit dari kedua buku, tombol Urungkan (Undo 5 detik) lintas buku, label arah Antar Buku di Beranda/Riwayat/CSV/Cetak, serta kompatibel penuh dengan Backup/Restore JSON v1 dan Auto-Backup folder HP."
+  "apkName": "Taksa-v0.2.4.4.apk",
+  "apkSizeBytes": 48230141,
+  "apkSha256": "B9A63651E66C8CAF0CB96413DB653F79DF75CC24F2E0FB6FE22BBC397ABC9B4E",
+  "apkUrl": "https://github.com/Aydrz/taksa/releases/download/v0.2.4.4/Taksa-v0.2.4.4.apk",
+  "releaseUrl": "https://github.com/Aydrz/taksa/releases/tag/v0.2.4.4",
+  "publishedAt": "2026-12-25T16:54:24Z",
+  "notes": "Pre-release Taksa v0.2.4.4: tambahan fitur Edit Dashboard Utama penuh sehingga keseluruhan 12 bagian Beranda (termasuk Kartu Saldo Utama, Catat Cepat & Suara, Preset 1-Ketuk, Kendali Harian, Daftar Dompet, Pasar & Emas, Rencana, Pengingat Tagihan, dan Transaksi Terbaru) serta rincian sub-elemennya bisa disembunyikan, ditampilkan, atau diubah urutannya naik/turun secara langsung, lengkap dengan aksi massal Semua/Sembunyi/Reset, pengaman anti-terkunci, dan ikut tersimpan di Backup/Restore JSON v1 serta Auto-Backup folder HP."
 }
