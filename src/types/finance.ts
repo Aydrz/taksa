@@ -8,6 +8,40 @@ export type DebtKind = 'payable' | 'receivable';
 export type DebtStatus = 'open' | 'paid';
 export type ThemePreference = 'light' | 'dark' | 'system';
 
+export type DashboardSectionId =
+  | 'hero'
+  | 'quickChat'
+  | 'quickPresets'
+  | 'dailySafe'
+  | 'pendingCaptures'
+  | 'updateBanner'
+  | 'wallets'
+  | 'marketWatchlist'
+  | 'activePlans'
+  | 'h1Bills'
+  | 'dueReminders'
+  | 'recentTransactions';
+
+export type HomeDashboardRecentLimit = 3 | 6 | 10;
+
+export interface HomeDashboardSectionConfig {
+  id: DashboardSectionId;
+  visible: boolean;
+}
+
+export interface HomeDashboardConfig {
+  sections: HomeDashboardSectionConfig[];
+  heroShowBalance: boolean;
+  heroShowCashflow: boolean;
+  heroShowQuickActions: boolean;
+  heroShowSearchButton: boolean;
+  heroShowThemeButton: boolean;
+  quickChatShowVoice: boolean;
+  quickChatShowPendingButton: boolean;
+  walletsShowAddTile: boolean;
+  recentLimit: HomeDashboardRecentLimit;
+}
+
 export interface Book {
   id: string;
   name: string;
@@ -150,6 +184,7 @@ export interface AppSettings {
   dailyReminderEnabled?: boolean;
   dailyReminderTime?: string;
   billReminderH1Enabled?: boolean;
+  homeDashboard?: HomeDashboardConfig;
   lastBackupAt: string | null;
   onboardingCompleted: boolean;
   schemaVersion: number;
@@ -406,5 +441,6 @@ export interface BackupPayloadV1 {
     debts: Debt[];
     debtPayments: DebtPayment[];
     spendingPlans?: SpendingPlan[];
+    homeDashboard?: HomeDashboardConfig;
   };
 }

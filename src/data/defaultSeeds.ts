@@ -1,4 +1,5 @@
 import type { AppSettings, Book, Category, Wallet } from '../types/finance';
+import { buildDefaultHomeDashboardConfig } from './dashboardLayout';
 
 export function createId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -112,6 +113,7 @@ export function buildDefaultSettings(activeBookId: string): AppSettings {
     dailyReminderEnabled: false,
     dailyReminderTime: '21:00',
     billReminderH1Enabled: true,
+    homeDashboard: buildDefaultHomeDashboardConfig(),
     lastBackupAt: null,
     onboardingCompleted: false,
     schemaVersion: 1,

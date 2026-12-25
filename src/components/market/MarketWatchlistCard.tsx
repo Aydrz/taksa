@@ -37,9 +37,10 @@ const REFRESH_INTERVAL_MS = 60_000;
 
 interface MarketWatchlistCardProps {
   masked?: boolean;
+  sectionIndex?: number;
 }
 
-export function MarketWatchlistCard({ masked = false }: MarketWatchlistCardProps) {
+export function MarketWatchlistCard({ masked = false, sectionIndex = 4 }: MarketWatchlistCardProps) {
   const [watchlistIds, setWatchlistIds] = useState<string[]>(() => readWatchlistSync());
   const [snapshot, setSnapshot] = useState<MarketSnapshot | null>(() =>
     readCachedMarketSnapshotSync(),
@@ -148,7 +149,7 @@ export function MarketWatchlistCard({ masked = false }: MarketWatchlistCardProps
   return (
     <section
       aria-label="Harga emas realtime dan daftar market pilihan"
-      style={{ '--section-i': 4 } as CSSProperties}
+      style={{ '--section-i': sectionIndex } as CSSProperties}
       className="taksa-section-enter flex flex-col gap-2.5"
     >
       <div className="flex items-center justify-between gap-2">

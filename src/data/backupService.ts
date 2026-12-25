@@ -162,6 +162,39 @@ const spendingPlanSchema = z.object({
   updatedAt: z.string(),
 });
 
+const dashboardSectionIdSchema = z.enum([
+  'hero',
+  'quickChat',
+  'quickPresets',
+  'dailySafe',
+  'pendingCaptures',
+  'updateBanner',
+  'wallets',
+  'marketWatchlist',
+  'activePlans',
+  'h1Bills',
+  'dueReminders',
+  'recentTransactions',
+]);
+
+const homeDashboardSchema = z.object({
+  sections: z.array(
+    z.object({
+      id: dashboardSectionIdSchema,
+      visible: z.boolean(),
+    }),
+  ),
+  heroShowBalance: z.boolean(),
+  heroShowCashflow: z.boolean(),
+  heroShowQuickActions: z.boolean(),
+  heroShowSearchButton: z.boolean(),
+  heroShowThemeButton: z.boolean(),
+  quickChatShowVoice: z.boolean(),
+  quickChatShowPendingButton: z.boolean(),
+  walletsShowAddTile: z.boolean(),
+  recentLimit: z.union([z.literal(3), z.literal(6), z.literal(10)]),
+});
+
 export const backupPayloadV1Schema = z.object({
   schemaVersion: z.literal(1),
   app: z.literal('taksa'),
@@ -189,6 +222,7 @@ export const backupPayloadV1Schema = z.object({
     debts: z.array(debtSchema),
     debtPayments: z.array(debtPaymentSchema),
     spendingPlans: z.array(spendingPlanSchema).optional(),
+    homeDashboard: homeDashboardSchema.optional(),
   }),
 });
 

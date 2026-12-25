@@ -1,6 +1,11 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseBackupJson } from '../../src/data/backupService';
+import {
+  buildDefaultHomeDashboardConfig,
+  moveDashboardSection,
+  toggleDashboardSection,
+} from '../../src/data/dashboardLayout';
 import { TaksaDB } from '../../src/data/db';
 import { IndexedDbRepository } from '../../src/data/indexedDbRepository';
 
@@ -311,5 +316,44 @@ describe('IndexedDbRepository atomic transactions, book isolation, recurring & d
     await repo.deleteBook(tabunganBook.id);
     expect(await repo.listTransactions(belanjaBookId)).toHaveLength(0);
     expect((await repo.listWallets(belanjaBookId))[0].currentBalance).toBe(2_000_000);
+  });
+
+  it('persists homeDashboard layout settings and preserves them across Backup/Restore v1', async () => {
+    const { repo } = createTestRepo();
+    await repo.ensureInitialized();
+
+    let custom = buildDefaultHomeDashboardConfig();
+    custom = toggleDashboardSection(custom, 'marketWatchlist', false);
+    custom = toggleDashboardSection(custom, 'hero', false);
+    custom = moveDashboardSection(custom, 'wallets', 'up');
+    custom = {
+      ...custom,
+      heroShowQuickActions: false,
+      quickChatShowVoice: false,
+      walletsShowAddTile: false,
+      recentLimit: 10,
+    };
+
+    const savedSettings = await repo.updateSettings({ homeDashboard: custom });
+    expect(savedSettings.homeDashboard?.sections.find((s) => s.id === 'hero')?.visible).toBe(false);
+    expect(savedSettings.homeDashboard?.sections.find((s) => s.id === 'marketWatchlist')?.visible).toBe(false);
+    expect(savedSettings.homeDashboard?.recentLimit).toBe(10);
+
+    const backup = await repo.exportBackup();
+    expect(backup.data.homeDashboard?.recentLimit).toBe(10);
+    const parsed = parseBackupJson(JSON.stringify(backup));
+
+    // Reset to defaults then restore from backup
+    await repo.updateSettings({ homeDashboard: buildDefaultHomeDashboardConfig() });
+    expect((await repo.getSettings()).homeDashboard?.recentLimit).toBe(6);
+
+    await repo.restoreBackup(parsed);
+    const restored = await repo.getSettings();
+    expect(restored.homeDashboard?.sections.find((s) => s.id === 'hero')?.visible).toBe(false);
+    expect(restored.homeDashboard?.sections.find((s) => s.id === 'marketWatchlist')?.visible).toBe(false);
+    expect(restored.homeDashboard?.heroShowQuickActions).toBe(false);
+    expect(restored.homeDashboard?.quickChatShowVoice).toBe(false);
+    expect(restored.homeDashboard?.walletsShowAddTile).toBe(false);
+    expect(restored.homeDashboard?.recentLimit).toBe(10);
   });
 });

@@ -15,12 +15,17 @@ import {
   Plus,
   Printer,
   ShieldCheck,
+  SlidersHorizontal,
   SquaresFour,
   Tag,
   Trash,
   UploadSimple,
 } from '@phosphor-icons/react';
 import { AUTO_BACKUP_KEEP_OPTIONS } from '../data/autoBackupService';
+import {
+  countVisibleDashboardSections,
+  isDashboardConfigDefault,
+} from '../data/dashboardLayout';
 import {
   buildTransactionsCsv,
   parseBackupJson,
@@ -58,6 +63,9 @@ export function SettingsPage() {
     pendingCaptures,
     selectedMonth,
     setPendingReviewOpen,
+    homeDashboard,
+    resetHomeDashboard,
+    setDashboardEditorOpen,
     setTheme,
     createCategory,
     updateCategory,
@@ -397,6 +405,37 @@ export function SettingsPage() {
               </button>
             );
           })}
+        </div>
+
+        <div className="pt-3 border-t border-[var(--taksa-border-subtle)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <SlidersHorizontal size={18} weight="duotone" className="text-primary shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-ink">Dashboard Utama</p>
+              <p className="taksa-num text-[11px] text-muted truncate mt-0.5">
+                {countVisibleDashboardSections(homeDashboard)} dari {homeDashboard.sections.length} bagian tampil
+                {isDashboardConfigDefault(homeDashboard) ? ' · Bawaan' : ' · Dikustomisasi'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isDashboardConfigDefault(homeDashboard) ? (
+              <button
+                type="button"
+                onClick={() => void resetHomeDashboard()}
+                className="min-h-[36px] px-3 rounded-full bg-surface-alt border border-[var(--taksa-border-subtle)] text-xs font-medium text-muted hover:text-ink"
+              >
+                Reset
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setDashboardEditorOpen(true)}
+              className="min-h-[36px] px-3.5 rounded-full bg-[#8538FD]/14 border border-[#8538FD]/40 text-xs font-semibold text-primary hover:bg-[#8538FD]/20 active:scale-95 transition-colors"
+            >
+              Edit
+            </button>
+          </div>
         </div>
       </section>
 

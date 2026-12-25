@@ -1,6 +1,7 @@
 import { MobileShell } from './components/layout/MobileShell';
 import { PrintReportView } from './components/layout/PrintReportView';
 import { AppUpdateSheet } from './components/sheets/AppUpdateSheet';
+import { DashboardEditorSheet } from './components/sheets/DashboardEditorSheet';
 import { PendingReviewSheet } from './components/sheets/PendingReviewSheet';
 import { PinLockOverlay } from './components/sheets/PinLockOverlay';
 import { QuickAddSheet } from './components/sheets/QuickAddSheet';
@@ -117,6 +118,7 @@ function TaksaContent() {
       </MobileShell>
       <QuickAddSheet />
       <QuickPresetsSheet />
+      <DashboardEditorSheet />
       <PendingReviewSheet />
       <ReceiptScanSheet />
       <QuickSetupSheet />

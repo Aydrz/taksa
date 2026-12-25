@@ -14,6 +14,12 @@ import {
   computeMonthlySummary,
   resolveActiveCycleMonth,
 } from '../data/balanceEngine';
+import {
+  buildDefaultHomeDashboardConfig,
+  readHomeDashboardCacheSync,
+  sanitizeHomeDashboardConfig,
+  writeHomeDashboardCacheSync,
+} from '../data/dashboardLayout';
 import { financeRepository } from '../data/indexedDbRepository';
 import {
   addQuickPreset,
@@ -77,6 +83,7 @@ import type {
   Category,
   Debt,
   HistoryPrefillFilter,
+  HomeDashboardConfig,
   PendingCaptureItem,
   PendingCaptureSource,
   PlanItemKind,
@@ -221,6 +228,11 @@ interface TaksaContextValue {
   clearHistoryPrefill: () => void;
   bookSwitcherOpen: boolean;
   setBookSwitcherOpen: (open: boolean) => void;
+  homeDashboard: HomeDashboardConfig;
+  updateHomeDashboard: (next: HomeDashboardConfig) => Promise<void>;
+  resetHomeDashboard: () => Promise<void>;
+  dashboardEditorOpen: boolean;
+  setDashboardEditorOpen: (open: boolean) => void;
   isLocked: boolean;
   unlockApp: () => void;
   undoState: UndoState | null;
@@ -343,6 +355,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
   const autoBackupSkipNextRef = useRef(false);
   const [historyPrefill, setHistoryPrefill] = useState<HistoryPrefillFilter | null>(null);
   const [bookSwitcherOpen, setBookSwitcherOpen] = useState(false);
+  const [dashboardEditorOpen, setDashboardEditorOpen] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [undoState, setUndoState] = useState<UndoState | null>(null);
 
@@ -404,6 +417,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     ]);
 
     setSettings(loadedSettings);
+    writeHomeDashboardCacheSync(sanitizeHomeDashboardConfig(loadedSettings.homeDashboard));
     setBooks(bookList);
     setAllWallets(walletList);
     setAllBooksWallets(allBookWalletList);
@@ -521,6 +535,10 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
         setBookSwitcherOpen(false);
         return true;
       }
+      if (dashboardEditorOpen) {
+        setDashboardEditorOpen(false);
+        return true;
+      }
       const openDialogs = document.querySelectorAll('dialog.taksa-sheet[open]');
       if (openDialogs.length > 0) {
         const topDialog = openDialogs[openDialogs.length - 1] as HTMLDialogElement;
@@ -537,7 +555,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       }
       return false;
     });
-  }, [activeTab, bookSwitcherOpen, pendingReviewOpen, presetsSheetOpen, quickAddOpen, receiptScanOpen]);
+  }, [activeTab, bookSwitcherOpen, dashboardEditorOpen, pendingReviewOpen, presetsSheetOpen, quickAddOpen, receiptScanOpen]);
 
   useEffect(() => {
     if (!settings || settings.theme !== 'system') return;
@@ -1203,6 +1221,31 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     setSettings(updated);
   }, []);
 
+  const homeDashboard = useMemo(
+    () =>
+      sanitizeHomeDashboardConfig(
+        settings?.homeDashboard ?? readHomeDashboardCacheSync() ?? buildDefaultHomeDashboardConfig(),
+      ),
+    [settings?.homeDashboard],
+  );
+
+  const updateHomeDashboard = useCallback(async (next: HomeDashboardConfig) => {
+    const clean = sanitizeHomeDashboardConfig(next);
+    writeHomeDashboardCacheSync(clean);
+    setSettings((prev) => (prev ? { ...prev, homeDashboard: clean } : prev));
+    const updated = await financeRepository.updateSettings({ homeDashboard: clean });
+    setSettings(updated);
+  }, []);
+
+  const resetHomeDashboard = useCallback(async () => {
+    const def = buildDefaultHomeDashboardConfig();
+    writeHomeDashboardCacheSync(def);
+    setSettings((prev) => (prev ? { ...prev, homeDashboard: def } : prev));
+    const updated = await financeRepository.updateSettings({ homeDashboard: def });
+    setSettings(updated);
+    notify('Dashboard dikembalikan ke bawaan.');
+  }, [notify]);
+
   const togglePrivacyBlur = useCallback(async () => {
     if (!settings) return;
     const updated = await financeRepository.updateSettings({ privacyBlur: !settings.privacyBlur });
@@ -1661,6 +1704,7 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
     loading,
     recurringRules,
     runAutoBackupWrite,
+    settings?.homeDashboard,
     transactions,
   ]);
 
@@ -1764,6 +1808,11 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       clearHistoryPrefill,
       bookSwitcherOpen,
       setBookSwitcherOpen,
+      homeDashboard,
+      updateHomeDashboard,
+      resetHomeDashboard,
+      dashboardEditorOpen,
+      setDashboardEditorOpen,
       isLocked,
       unlockApp: () => setIsLocked(false),
       undoState,
@@ -1862,6 +1911,10 @@ export function TaksaProvider({ children }: { children: ReactNode }) {
       openHistoryFiltered,
       clearHistoryPrefill,
       bookSwitcherOpen,
+      homeDashboard,
+      updateHomeDashboard,
+      resetHomeDashboard,
+      dashboardEditorOpen,
       isLocked,
       undoState,
       dismissUndo,

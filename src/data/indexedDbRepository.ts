@@ -28,6 +28,7 @@ import {
   nowIso,
   todayIsoLocal,
 } from './defaultSeeds';
+import { sanitizeHomeDashboardConfig } from './dashboardLayout';
 import { sanitizeSpendingPlans, SPENDING_PLANS_KEY } from './planService';
 import type {
   CreateCategoryInput,
@@ -53,6 +54,7 @@ const SETTINGS_KEYS: Array<keyof AppSettings> = [
   'dailyReminderEnabled',
   'dailyReminderTime',
   'billReminderH1Enabled',
+  'homeDashboard',
   'lastBackupAt',
   'onboardingCompleted',
   'schemaVersion',
@@ -112,11 +114,16 @@ export class IndexedDbRepository implements FinanceRepository {
         out[key] = map.get(key);
       }
     }
+    out.homeDashboard = sanitizeHomeDashboardConfig(out.homeDashboard);
     return out as unknown as AppSettings;
   }
 
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-    await this.writeSettingsRecords(patch);
+    const normalizedPatch: Partial<AppSettings> =
+      patch.homeDashboard !== undefined
+        ? { ...patch, homeDashboard: sanitizeHomeDashboardConfig(patch.homeDashboard) }
+        : patch;
+    await this.writeSettingsRecords(normalizedPatch);
     return this.getSettings();
   }
 
@@ -1298,6 +1305,7 @@ export class IndexedDbRepository implements FinanceRepository {
       debts,
       debtPayments,
       plansRec,
+      dashboardRec,
     ] = await Promise.all([
       this.db.books.toArray(),
       this.db.wallets.toArray(),
@@ -1309,8 +1317,10 @@ export class IndexedDbRepository implements FinanceRepository {
       this.db.debts.toArray(),
       this.db.debt_payments.toArray(),
       this.db.app_settings.get(SPENDING_PLANS_KEY),
+      this.db.app_settings.get('homeDashboard'),
     ]);
     const spendingPlans = sanitizeSpendingPlans(plansRec?.value);
+    const homeDashboard = sanitizeHomeDashboardConfig(dashboardRec?.value);
 
     const exportedAt = nowIso();
     await this.updateSettings({ lastBackupAt: exportedAt });
@@ -1342,6 +1352,7 @@ export class IndexedDbRepository implements FinanceRepository {
         debts,
         debtPayments,
         spendingPlans,
+        homeDashboard,
       },
     };
   }
@@ -1400,6 +1411,12 @@ export class IndexedDbRepository implements FinanceRepository {
           key: SPENDING_PLANS_KEY,
           value: sanitizeSpendingPlans(payload.data.spendingPlans ?? []),
         });
+        if (payload.data.homeDashboard !== undefined) {
+          await this.db.app_settings.put({
+            key: 'homeDashboard',
+            value: sanitizeHomeDashboardConfig(payload.data.homeDashboard),
+          });
+        }
 
         const primaryBook = payload.data.books.find((b) => !b.isArchived) ?? payload.data.books[0];
         if (primaryBook) {
