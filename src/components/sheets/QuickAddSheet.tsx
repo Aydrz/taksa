@@ -18,6 +18,7 @@ import {
   cleanTransactionName,
   evaluateQuickMath,
   inferCategoryId,
+  inferDefiniteTypeFromKeywords,
   parseSmartEntryText,
   type ParsedSmartTransaction,
 } from '../../data/smartParser';
@@ -96,6 +97,7 @@ export function QuickAddSheet() {
   const [autoMatchedCategory, setAutoMatchedCategory] = useState(false);
   const voiceRef = useRef<VoiceSessionHandle | null>(null);
   const categoryManualRef = useRef(false);
+  const typeManualRef = useRef(false);
   const [draftItems, setDraftItems] = useState<ParsedSmartTransaction[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [openPicker, setOpenPicker] = useState<'from' | 'to' | null>(null);
@@ -157,6 +159,7 @@ export function QuickAddSheet() {
     setVoiceListening(false);
     setVoiceStopping(false);
     categoryManualRef.current = Boolean(editingTransaction);
+    typeManualRef.current = Boolean(editingTransaction);
     setAutoMatchedCategory(false);
     setChatText('');
     setDraftItems([]);
@@ -330,7 +333,14 @@ export function QuickAddSheet() {
 
   const handleFormNoteChange = (nextNote: string) => {
     setNote(nextNote);
-    if (editingTransaction || type === 'transfer' || categoryManualRef.current) return;
+    if (editingTransaction || type === 'transfer') return;
+    const definiteType = !typeManualRef.current ? inferDefiniteTypeFromKeywords(nextNote) : null;
+    const effectiveType: TransactionType = definiteType ?? type;
+    if (definiteType && definiteType !== type) {
+      setType(definiteType);
+      categoryManualRef.current = false;
+    }
+    if (categoryManualRef.current) return;
     const cleaned = cleanTransactionName(nextNote, '');
     if (cleaned.length < 2) {
       setAutoMatchedCategory(false);
@@ -338,7 +348,7 @@ export function QuickAddSheet() {
     }
     const inferred = inferCategoryId(
       cleaned,
-      type,
+      effectiveType,
       latestCategoriesRef.current,
       latestTransactionsRef.current,
     );
@@ -892,6 +902,7 @@ export function QuickAddSheet() {
                 disabled={isBusy}
                 aria-selected={active}
                 onClick={() => {
+                  typeManualRef.current = true;
                   setType(item.id);
                   categoryManualRef.current = false;
                   setAutoMatchedCategory(false);

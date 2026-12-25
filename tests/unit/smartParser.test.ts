@@ -5,6 +5,7 @@ import {
   appendPendingCaptures,
   cleanTransactionName,
   evaluateQuickMath,
+  inferDefiniteTypeFromKeywords,
   parseBankNotificationText,
   parseIndonesianAmountToken,
   parseSmartEntryText,
@@ -13,6 +14,7 @@ import {
   toPendingCaptureItem,
   type SmartParserContext,
 } from '../../src/data/smartParser';
+import { parsePlanQuickLines } from '../../src/data/planService';
 import type { Category, Transaction, Wallet } from '../../src/types/finance';
 
 const dbs: TaksaDB[] = [];
@@ -300,6 +302,61 @@ describe('smartParser natural Indonesian chat transactions', () => {
     expect(parsed[0].amount).toBe(500_000);
     expect(parsed[0].walletId).toBe('w-bni');
     expect(parsed[0].toWalletId).toBe('w-gopay');
+  });
+
+  it('enforces definite rules: gaji (and variants) is always income and beli (and variants) is always expense', () => {
+    // Definite income for gaji even alongside payment/shopping words or Indonesian suffixes
+    const gajiCases = [
+      'gaji 5jt bni',
+      'gajian 5jt bni',
+      'gajiku bulan ini 4,5jt bca',
+      'pembayaran gaji 6jt bca',
+      'bayar gaji 5jt bni',
+      'gaji buat belanja bulanan 4jt bni',
+      'uang keluar gaji 5jt bni',
+      'salary 8jt bni',
+    ];
+    for (const text of gajiCases) {
+      const parsed = parseSmartEntryText(text, CTX);
+      expect(parsed, `failed for "${text}"`).toHaveLength(1);
+      expect(parsed[0].type, `expected income for "${text}"`).toBe('income');
+      expect(parsed[0].categoryId, `expected salary category for "${text}"`).toBe('c-salary');
+    }
+
+    // Bank notification mentioning "Pembayaran gaji" must also be income
+    const salaryNotif = parseBankNotificationText(
+      'myBCA: Pembayaran gaji bulan Desember sebesar Rp5.000.000 berhasil.',
+      { ...CTX, source: 'notification' },
+    );
+    expect(salaryNotif).toHaveLength(1);
+    expect(salaryNotif[0].type).toBe('income');
+
+    // Definite expense for beli even alongside income-like words ("diterima", "hadiah", "bonus", "cashback", "masuk")
+    const beliCases = [
+      'beli kopi 25rb gopay',
+      'beliin ibu hadiah 150rb bca',
+      'belikan kado bonus 100rb tunai',
+      'pembelian pulsa diterima 50rb gopay',
+      'beli paket dapat cashback 100rb gopay',
+      'uang masuk beli bensin 30rb gopay',
+      'dibeli sepatu 300rb bca',
+      'beli tiket masuk 50rb tunai',
+    ];
+    for (const text of beliCases) {
+      const parsed = parseSmartEntryText(text, CTX);
+      expect(parsed, `failed for "${text}"`).toHaveLength(1);
+      expect(parsed[0].type, `expected expense for "${text}"`).toBe('expense');
+    }
+
+    // Both present in one phrase: leading action/subject wins
+    expect(inferDefiniteTypeFromKeywords('beli kopi pakai uang gaji 25rb')).toBe('expense');
+    expect(inferDefiniteTypeFromKeywords('gaji buat beli kebutuhan 5jt')).toBe('income');
+
+    // Works seamlessly in Plans quick lines (auto mode)
+    const planItems = parsePlanQuickLines('gajian 5jt bni, beli beras 250rb', CTX, 'auto');
+    expect(planItems).toHaveLength(2);
+    expect(planItems[0].kind).toBe('income');
+    expect(planItems[1].kind).toBe('expense');
   });
 });
 

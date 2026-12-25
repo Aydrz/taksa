@@ -120,6 +120,12 @@ const EXPENSE_OVERRIDE_KEYWORDS = [
   'cicilan',
 ];
 
+const DEFINITE_GAJI_INCOME_RE =
+  /\b(?:gaji(?:an|ku|mu|nya|han)?|penggajian|salary|payroll)\b/i;
+
+const DEFINITE_BELI_EXPENSE_RE =
+  /\b(?:beli(?:in|kan|nya)?|membeli|pembelian|dibeli|kebeli)\b/i;
+
 const EXPLICIT_EXPENSE_DIRECTION_RE =
   /\b(?:uang\s+keluar|dana\s+keluar|kas\s+keluar|transfer\s+keluar|transaksi\s+keluar|pengeluaran)\b/i;
 
@@ -396,7 +402,23 @@ const CATEGORY_KEYWORD_MAP: Array<{ categoryNames: string[]; keywords: string[] 
   },
   {
     categoryNames: ['gaji', 'salary'],
-    keywords: ['gaji', 'payroll', 'honor', 'tunjangan', 'thr', 'lembur', 'insentif', 'beasiswa', 'uang saku'],
+    keywords: [
+      'gaji',
+      'gajian',
+      'gajiku',
+      'gajinya',
+      'gajihan',
+      'penggajian',
+      'salary',
+      'payroll',
+      'honor',
+      'tunjangan',
+      'thr',
+      'lembur',
+      'insentif',
+      'beasiswa',
+      'uang saku',
+    ],
   },
   {
     categoryNames: ['usaha', 'bisnis', 'penjualan'],
@@ -829,11 +851,30 @@ function matchesKeyword(lower: string, kw: string): boolean {
   return new RegExp(`\\b${escapeRegExp(kw)}\\b`, 'i').test(lower);
 }
 
+export function inferDefiniteTypeFromKeywords(text: string): 'income' | 'expense' | null {
+  const lower = text.toLowerCase();
+  const gajiMatch = DEFINITE_GAJI_INCOME_RE.exec(lower);
+  const beliMatch = DEFINITE_BELI_EXPENSE_RE.exec(lower);
+
+  if (gajiMatch && beliMatch) {
+    return beliMatch.index <= gajiMatch.index ? 'expense' : 'income';
+  }
+  if (beliMatch) return 'expense';
+  if (gajiMatch) return 'income';
+  return null;
+}
+
 function detectTransactionType(
   segment: string,
   matchedWalletsCount: number,
 ): TransactionType {
   const lower = segment.toLowerCase();
+
+  // Definite business rules: "gaji" is always income and "beli" is always expense
+  const definite = inferDefiniteTypeFromKeywords(lower);
+  if (definite) {
+    return definite;
+  }
 
   if (
     matchedWalletsCount >= 2 &&
@@ -865,7 +906,7 @@ const DIRECTION_AND_BOILERPLATE_RE =
   /\b(?:uang\s+(?:keluar|masuk)|dana\s+(?:keluar|masuk)|kas\s+(?:keluar|masuk)|transaksi\s+(?:keluar|masuk|debit|kredit)|transfer\s+(?:keluar|masuk)|mutasi\s+(?:keluar|masuk)|aliran\s+(?:keluar|masuk)|catatan\s+(?:keluar|masuk)|pengeluaran|pemasukk?an|pendapatan|pembayaran\s+qris|catat(?:kan)?|tuliskan|masukkan|simpan(?:kan)?|rekam|sebesar|senilai|sejumlah|harganya|totalnya|nominal(?:nya)?)\b/gi;
 
 const LEADING_WRAPPER_RE =
-  /^\s*(?:keluar|masuk|bayar|membayar|pembayaran|beli|membeli|pembelian|belanja\s+di|terima|menerima|diterima|dapat|mendapat|mendapatkan|transaksi|kirim|transfer|tf|pindah|untuk|buat|dari|ke|di|pada|dengan|pakai|menggunakan|via|lewat|harga|total|qris|debit|kredit|berhasil|sukses|telah|sudah)\b[\s:,-]*/i;
+  /^\s*(?:keluar|masuk|bayar|membayar|pembayaran|beli|beliin|belikan|dibeli|kebeli|membeli|pembelian|belanja\s+di|terima|menerima|diterima|dapat|mendapat|mendapatkan|transaksi|kirim|transfer|tf|pindah|untuk|buat|dari|ke|di|pada|dengan|pakai|menggunakan|via|lewat|harga|total|qris|debit|kredit|berhasil|sukses|telah|sudah)\b[\s:,-]*/i;
 
 const TRAILING_WRAPPER_RE =
   /[\s:,-]*\b(?:keluar|masuk|pakai|menggunakan|dengan|via|lewat|dari|ke|di|untuk|buat|sebesar|senilai|sejumlah|harga|total|berhasil|sukses|qris|debit|kredit)\s*$/i;
